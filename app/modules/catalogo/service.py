@@ -2,14 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
+from typing import Literal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errores import Conflicto, NoEncontrado
-from app.modules.catalogo.models import ORIGEN_APRENDIDO, ORIGEN_MANUAL, ProductoCatalogo
+from app.modules.catalogo.models import ORIGEN_COTIZACION, ORIGEN_LECTURA, ORIGEN_MANUAL, ProductoCatalogo
 from app.modules.catalogo.repository import CatalogoRepositorio
 from app.modules.catalogo.schemas import ProductoEntrada, ProductoSalida, UsoProducto
+from app.modules.lecturas.schemas import ItemParaCatalogo, ResultadoCatalogo
 from app.shared.fechas import ahora_utc
 from app.shared.paginacion import Pagina
 from app.shared.texto import huella, normalizar, terminos_busqueda
@@ -51,7 +53,7 @@ class CatalogoServicio:
         for clave, uso in por_clave.items():
             producto = existentes.get(clave)
             if producto is None:
-                self._crear(uso.texto.strip(), clave, uso.valor, cuando, origen=ORIGEN_APRENDIDO, veces=1)
+                self._crear(uso.texto.strip(), clave, uso.valor, cuando, origen=ORIGEN_COTIZACION, veces=1)
                 continue
             if producto.ignorado:
                 continue
@@ -128,6 +130,8 @@ class CatalogoServicio:
         producto.oculto = datos.oculto
         if datos.ultimo_valor is not None:
             producto.ultimo_valor = datos.ultimo_valor
+        if datos.precio_base is not None:
+            producto.precio_base = datos.precio_base
         self.db.commit()
         return ProductoSalida.model_validate(producto), creado
 
@@ -149,6 +153,7 @@ class CatalogoServicio:
         producto.favorito = datos.favorito
         producto.oculto = datos.oculto
         producto.ultimo_valor = datos.ultimo_valor
+        producto.precio_base = datos.precio_base
         producto.actualizado = ahora_utc()
         self.db.commit()
         return ProductoSalida.model_validate(producto)
@@ -159,6 +164,51 @@ class CatalogoServicio:
         producto.favorito = False
         producto.actualizado = ahora_utc()
         self.db.commit()
+
+    # ------------------------------------------------------------ desde una lectura de foto o PDF
+    def existentes(self, textos: list[str]) -> dict[str, ProductoCatalogo]:
+        """Productos del catálogo (incluidos los eliminados) que coinciden con estos textos, por texto."""
+        claves = {t: c for t in textos if (c := clave_de(t))}
+        por_clave = self.repo.por_claves(claves.values())
+        return {t: por_clave[c] for t, c in claves.items() if c in por_clave}
+
+    def agregar_desde_lectura(
+        self, items: Iterable[ItemParaCatalogo], *, lectura_id: int
+    ) -> list[ResultadoCatalogo]:
+        """Reusa la deduplicación por texto normalizado. Un producto que ya existe solo cambia su
+        precio base si la persona lo confirmó (`actualizar_precio`); uno eliminado solo vuelve si lo
+        pidió (`reactivar`)."""
+        ahora = ahora_utc()
+        resultados: list[ResultadoCatalogo] = []
+        for item in items:
+            texto = item.detalle.strip()
+            clave = clave_de(texto)
+            if clave is None:
+                continue
+            existente = self.repo.por_clave(clave)
+            if existente is None:
+                nuevo = self._crear(texto, clave, None, ahora, origen=ORIGEN_LECTURA, veces=0)
+                nuevo.precio_base = item.precio_base
+                nuevo.lectura_id = lectura_id
+                resultados.append(ResultadoCatalogo(detalle=texto, resultado="creado", producto_id=nuevo.id))
+                continue
+            if existente.ignorado and not item.reactivar:
+                resultados.append(ResultadoCatalogo(detalle=texto, resultado="ignorado", producto_id=None))
+                continue
+            resultado: Literal["precio_actualizado", "reactivado", "ya_existe"] = "ya_existe"
+            if existente.ignorado:
+                existente.ignorado = False
+                resultado = "reactivado"
+            if item.actualizar_precio or resultado == "reactivado":
+                if item.precio_base is not None:
+                    existente.precio_base = item.precio_base
+                    existente.lectura_id = lectura_id
+                if resultado != "reactivado":
+                    resultado = "precio_actualizado"
+            existente.actualizado = ahora
+            resultados.append(ResultadoCatalogo(detalle=texto, resultado=resultado, producto_id=existente.id))
+        self.db.commit()
+        return resultados
 
     def exportar(self) -> list[dict[str, object]]:
         return [

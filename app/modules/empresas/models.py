@@ -24,6 +24,8 @@ class Empresa(Base):
     direccion: Mapped[str] = mapped_column(String(160), default="")
     telefono: Mapped[str] = mapped_column(String(60), default="")
     correo: Mapped[str] = mapped_column(String(120), default="")
+    # Lecturas de fotos por mes; None = LECTURA_LIMITE_MENSUAL_DEFECTO. Lo cambia solo el superadmin.
+    lecturas_limite_mensual: Mapped[int | None] = mapped_column()
     creada_en: Mapped[datetime] = mapped_column()
 
 

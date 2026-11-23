@@ -12,6 +12,7 @@ MAX_TEXTO = 2000
 class ProductoEntrada(EsquemaEntrada):
     texto: str = Field(min_length=3, max_length=MAX_TEXTO)
     ultimo_valor: Pesos | None = None
+    precio_base: Pesos | None = None
     favorito: bool = False
     oculto: bool = False
 
@@ -30,9 +31,11 @@ class ProductoSalida(EsquemaSalida):
     veces_usado: int
     ultimo_uso: datetime | None
     ultimo_valor: int | None
+    precio_base: int | None
     favorito: bool
     oculto: bool
     origen: str
+    lectura_id: int | None
     creado: datetime
     actualizado: datetime
 

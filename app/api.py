@@ -17,6 +17,7 @@ from app.modules.configuracion import router as configuracion
 from app.modules.cotizaciones import router as cotizaciones
 from app.modules.empresas import router as empresas
 from app.modules.exportacion import router as exportacion
+from app.modules.lecturas import router as lecturas
 from app.modules.usuarios import router as usuarios
 
 MODULOS: list[APIRouter] = [
@@ -26,6 +27,7 @@ MODULOS: list[APIRouter] = [
     catalogo.router,
     exportacion.router,
     usuarios.router,
+    lecturas.router,
     empresas.router,
     empresas.router_admin,
     # clientes.router, productos.router, ordenes.router, ... (módulos futuros)

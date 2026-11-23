@@ -43,6 +43,10 @@ def _cuerpos(datos_a: dict[str, Any]) -> dict[tuple[str, str], Any]:
         ("PUT", "/usuarios/{usuario_id}"): {"nombre": "Hackeado", "rol": "vendedor", "activo": False},
         ("POST", "/usuarios/{usuario_id}/restablecer"): None,
         ("GET", "/empresa/archivos/{sha256}"): None,
+        ("GET", "/lecturas/{lectura_id}"): None,
+        ("POST", "/lecturas/{lectura_id}/catalogo"): {
+            "items": [{"detalle": "Producto leído por otra empresa"}]
+        },
     }
 
 
@@ -58,6 +62,7 @@ def escenario(app: FastAPI, cliente: TestClient, otra_empresa: TestClient) -> di
     producto = a.get("/api/catalogo", params={"q": "secreta"}).json()["items"][0]
     usuario_id, _ = crear_usuario(app, "vendedor-a", rol=Rol.VENDEDOR)
     sha = version["snapshot"]["documento"]["logo"]["sha256"]
+    lectura = a.post("/api/lecturas", files={"archivo": ("foto.png", PNG_1x1, "image/png")}).json()
     cot = a.get(f"/api/cotizaciones/{cot['id']}").json()
     otra_empresa.post(
         "/api/cotizaciones",
@@ -70,6 +75,7 @@ def escenario(app: FastAPI, cliente: TestClient, otra_empresa: TestClient) -> di
             "{producto_id}": producto["id"],
             "{usuario_id}": usuario_id,
             "{sha256}": sha,
+            "{lectura_id}": lectura["id"],
         },
         "cot": cot,
         "a": a,
