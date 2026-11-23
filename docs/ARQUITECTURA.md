@@ -171,3 +171,13 @@ nunca de su repositorio.
   exactas generadas por `scripts/lock.py` (resolvedor de pip, `--dry-run --report`). Docker instala el lock
   de producción. No se usan hashes porque el lock se genera en macOS y la imagen es Linux (los hashes de
   las *wheels* difieren por plataforma).
+
+## ADR-017 · Región de Fly.io: `iad` (Ashburn, Virginia)
+
+- **Contexto:** la especificación pedía `bog` (Bogotá), pero Fly.io ya no ofrece esa región
+  (`fly platform regions`, noviembre de 2026). En Sudamérica solo queda `gru` (São Paulo).
+- **Decisión:** `iad`. Es la región más barata (multiplicador 1.0 frente a 1.615 de `gru`) y la misma de
+  las otras apps de la cuenta. Desde Colombia la latencia es similar o mejor que hacia São Paulo, porque el
+  tráfico suele pasar por Miami.
+- **Consecuencias:** la máquina y el volumen quedan atados a `iad`. Para cambiar de región hay que crear un
+  volumen nuevo en la otra región y restaurar la base desde un respaldo.

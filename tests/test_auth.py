@@ -6,6 +6,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from app.api import MODULOS
+from app.core.version import version_app
 from app.main import create_app
 from tests.conftest import PASSWORD, crear_settings
 
@@ -110,8 +111,8 @@ def test_healthz_sin_sesion(anonimo: TestClient) -> None:
     r = anonimo.get("/healthz")
     assert r.status_code == 200
     assert r.json()["estado"] == "ok"
-    assert r.json()["version"] == "0.1.0"
+    assert r.json()["version"] == version_app()
 
 
 def test_version(cliente: TestClient) -> None:
-    assert cliente.get("/api/version").json() == {"version": "0.1.0"}
+    assert cliente.get("/api/version").json() == {"version": version_app()}

@@ -7,6 +7,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.1.1] - 2026-11-23
+
+### Corregido
+
+- Región de Fly.io cambiada de `bog` (Bogotá, ya no disponible en Fly) a `iad` (Ashburn, Virginia) en
+  `fly.toml` y en el README (ADR-017).
+- Las pruebas de `/healthz` y `/api/version` leen la versión del proyecto en lugar de un número fijo.
+
 ## [0.1.0] - 2026-11-23
 
 ### Agregado
@@ -36,5 +44,6 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   `datos`, apagado automático, health check).
 - Pruebas (pytest), ruff, mypy estricto, pre-commit, Makefile y archivos de bloqueo de dependencias.
 
-[Sin publicar]: https://example.invalid/compare/v0.1.0...HEAD
+[Sin publicar]: https://example.invalid/compare/v0.1.1...HEAD
+[0.1.1]: https://example.invalid/compare/v0.1.0...v0.1.1
 [0.1.0]: https://example.invalid/releases/tag/v0.1.0

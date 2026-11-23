@@ -103,10 +103,10 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
    fly apps create cotizaciones-aluvidrios
    ```
 
-2. **Crear el volumen** donde vive la base de datos (una sola máquina, región Bogotá):
+2. **Crear el volumen** donde vive la base de datos (una sola máquina, región Ashburn, Virginia, `iad`):
 
    ```bash
-   fly volumes create datos --size 1 --region bog
+   fly volumes create datos --size 1 --region iad
    ```
 
 3. **Guardar los secretos** (la contraseña del negocio y la llave de las sesiones):
