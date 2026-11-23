@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.core.errores import ErrorDominio
 from app.modules.lecturas.archivos import TIPO_PDF
-from app.modules.lecturas.schemas import ItemLeido, LecturaExtraida, TotalLeido
+from app.modules.lecturas.schemas import ItemLeido, IvaLeido, LecturaExtraida, TotalLeido
 
 log = logging.getLogger(__name__)
 
@@ -30,29 +30,56 @@ MODELOS_CON_FALLBACK = frozenset({"claude-sonnet-5-5", "claude-opus-5-5"})
 BETA_FALLBACK = "server-side-fallback-2026-07-01"
 
 # Fijo (sin fechas ni datos variables) para que se pueda guardar en caché.
-PROMPT_SISTEMA = """Usted lee cotizaciones de vidrierías y carpinterías de aluminio de Colombia a partir de \
-fotos o PDF (impresas, escaneadas o escritas a mano) y devuelve sus datos de forma estructurada.
+PROMPT_SISTEMA = """Usted lee cotizaciones, facturas, remisiones y cuentas de cobro de vidrierías y \
+carpinterías de aluminio de Colombia a partir de fotos o PDF (impresas, escaneadas o escritas a mano en \
+talonario) y devuelve sus datos de forma estructurada.
 
-Reglas:
-1. Lea letra manuscrita con cuidado. Si una palabra o un número no se puede leer con seguridad, no lo adivine:
-   deje el valor en null (o el texto vacío) y explíquelo en `nota` con confianza "baja".
-2. NUNCA invente valores, ítems ni medidas que no estén en el documento.
-3. Valores en pesos colombianos: el punto separa los miles y la coma los decimales. "$1.700.000" es 1700000,
+Reglas generales:
+1. NUNCA invente: si una palabra o un número no se puede leer con seguridad, deje el valor en null (o el
+   texto vacío), explíquelo en `nota` y use confianza "baja". No agregue ítems, medidas ni valores que no
+   estén en el documento.
+2. Valores en pesos colombianos: el punto separa los miles y la coma los decimales. "$1.700.000" es 1700000,
    "2.650.000,00" es 2650000, "650 mil" es 650000, "7 millones" es 7000000. Devuelva enteros, sin decimales.
-4. Separe el DETALLE de las MEDIDAS: en `detalle` va la descripción del producto sin medidas ni cantidades;
-   en `medidas` van las medidas y cantidades tal como aparecen, una por línea, aunque en el original estén
-   dentro del texto (por ejemplo "Ventana en escuadra de 267x 48.6 alto 139 en aluminio ref 744" tiene
-   detalle "Ventana en escuadra en aluminio ref 744" y medidas "267x 48.6 alto 139").
-5. Conserve en el detalle la referencia del producto (ref 744, 8025, 7038, 1101...), el material, el color,
+   Copie los valores impresos; no haga cuentas (las cuentas las hace la aplicación).
+3. Separe el DETALLE de las MEDIDAS: en `detalle` va la descripción del producto sin medidas ni cantidades;
+   en `medidas` van las medidas tal como aparecen, una por línea, aunque en el original estén dentro del
+   texto (por ejemplo "Ventana en escuadra de 267x 48.6 alto 139 en aluminio ref 744" tiene detalle "Ventana
+   en escuadra en aluminio ref 744" y medidas "267x 48.6 alto 139").
+4. Conserve en el detalle la referencia del producto (ref 744, 8025, 7038, 1101...), el material, el color,
    el tipo y espesor del vidrio y los accesorios.
-6. Las tablas pueden tener filas partidas en varias líneas o entre páginas: junte cada ítem completo.
-7. Ignore firmas, sellos, logos, encabezados decorativos y datos de contacto del emisor (salvo su nombre en
+5. Las tablas pueden tener filas partidas en varias líneas o entre páginas: junte cada ítem completo.
+6. Ignore firmas, sellos, logos, encabezados decorativos y datos de contacto del emisor (salvo su nombre en
    `emisor`).
-8. Copie los totales con su etiqueta (TOTAL, TOTAL CON VIDRIO ESPEJO, SUBTOTAL, IVA...).
-9. Si el documento no parece una cotización, devuelva listas vacías y explíquelo en `advertencias`.
-10. Escriba en español, respetando el texto original (no corrija la ortografía de referencias ni nombres)."""
+7. Escriba en español, respetando el texto original (no corrija la ortografía de referencias ni nombres).
 
-INSTRUCCION = "Lea esta cotización y devuelva sus datos según el esquema."
+Facturas y cotizaciones escritas a mano:
+8. Letra cursiva y de mano: lea por contexto del oficio. Abreviaturas comunes de vidriería: "vid." vidrio,
+   "alum." aluminio, "ref." referencia, "m2" o "mts" metros cuadrados o metros, "cal. 4 mm" calibre o espesor
+   de 4 mm, "temp." o "templado", "lam." o "laminado", "esp." espejo, "perf." perfilería, "sell." sellos,
+   "sil." silicona, "inst." instalación, "und" o "un" unidades, "pzas" piezas, "jgo" juego.
+9. Tachones y correcciones: tome el valor final no tachado y agregue una advertencia ("valor corregido a
+   mano en el ítem N").
+10. Columnas Cant. / Descripción / V. unitario / V. total: `cantidad` y `cantidad_numero` salen de Cant.
+    ("2 und" es 2, "3 pzas" es 3), `valor_unitario` de V. unitario ("c/u" significa por unidad) y `valor` de
+    V. total. Las columnas pueden correrse por la foto: ubique cada número por su renglón. Ignore los
+    renglones vacíos del talonario.
+11. Fecha: copie la fecha tal cual en `fecha` y en `fecha_iso` conviértala a AAAA-MM-DD leyendo día/mes/año
+    ("12 Nov 2026", "12/11/26" y "12-nov-26" son 2026-11-12). Si el año no se ve, `fecha_iso` va en null y
+    explíquelo en `advertencias`.
+12. Totales: copie `subtotal`, `iva` (valor y porcentaje si se ve), `descuento` y `total` impresos en sus
+    campos. En `totales` van solo otros totales con etiqueta propia (por ejemplo TOTAL CON VIDRIO ESPEJO).
+13. Condiciones comerciales (validez "cotización válida por 8 días hábiles", tiempo de entrega, forma de
+    pago, anticipo, garantía, instalación, notas al cliente): van en `condiciones`, una por elemento, NUNCA
+    en `advertencias`. `advertencias` es solo para problemas de lectura (borroso, cortado, tachones, falta
+    una página).
+14. `tipo_documento`: cotizacion, factura, remision, cuenta_de_cobro u otro. `cedula_nit` es del cliente, no
+    del emisor. Si el documento no parece ninguno de estos, devuelva listas vacías y explíquelo en
+    `advertencias`."""
+
+INSTRUCCION = (
+    "Lea este documento (cotización, factura, remisión o cuenta de cobro) "
+    "y devuelva sus datos según el esquema."
+)
 
 
 @dataclass(frozen=True)
@@ -101,36 +128,78 @@ class ExtractorFalso:
     def extraer(self, archivo: bytes, mime: str) -> Extraccion:
         huella = hashlib.sha256(archivo).hexdigest()[:8]
         datos = LecturaExtraida(
+            tipo_documento="factura",
+            numero_documento="0458",
             cliente="Cliente de ejemplo",
             empresa="Constructora Ejemplo S.A.S.",
-            fecha="12 Nov 2026",
+            cedula_nit="900.000.000-0",
+            ciudad="Dosquebradas",
+            proyecto="Local 12",
+            fecha="12/11/26",
+            fecha_iso="2026-11-12",
             emisor="Vidriería de ejemplo",
             moneda="COP",
             items=[
                 ItemLeido(
                     detalle="Ventana corrediza en aluminio ref 5020 color negro, vidrio laminado 3+3",
-                    medidas="1.20x1.50=2\n0.80x1.00=1",
-                    cantidad="1",
-                    valor=1_700_000,
+                    medidas="1.20x1.50=2",
+                    cantidad="2 und",
+                    cantidad_numero=2,
+                    valor_unitario=850_000,
+                    valor=None,  # la aplicación lo calcula: unitario × cantidad
                     confianza="alta",
                     nota="",
                 ),
                 ItemLeido(
-                    detalle="Puertas mesón en marco aluminio y acrílico",
-                    medidas="220x 73",
-                    cantidad="1",
+                    detalle="Espejo biselado 4 mm con marco en aluminio",
+                    medidas="",
+                    cantidad="1 und",
+                    cantidad_numero=1,
+                    valor_unitario=None,
+                    valor=300_000,
+                    confianza="media",
+                    nota="letra poco clara",
+                ),
+                ItemLeido(
+                    detalle="Silicona e instalación",
+                    medidas="",
+                    cantidad="",
+                    cantidad_numero=None,
+                    valor_unitario=None,
                     valor=None,
                     confianza="baja",
                     nota="valor ilegible",
                 ),
             ],
-            totales=[TotalLeido(etiqueta="TOTAL VIDRIO TRANSPARENTE", valor=7_000_000)],
+            subtotal=2_000_000,
+            iva=IvaLeido(valor=380_000, porcentaje=19),
+            descuento=None,
+            total=2_380_000,
+            totales=[TotalLeido(etiqueta="TOTAL CON VIDRIO TEMPLADO", valor=2_900_000)],
+            condiciones=["Factura válida por 8 días hábiles", "50% de anticipo"],
             advertencias=[f"Lectura de prueba ({mime}, huella {huella})."],
         )
         return Extraccion(datos=datos, uso=UsoApi(self.modelo, 0, 0, f"falso-{huella}"))
 
 
 # ---------------------------------------------------------------- Claude
+def exigir_todos(esquema: dict[str, Any]) -> dict[str, Any]:
+    """Marca como obligatorias todas las propiedades de cada objeto del esquema (el modelo debe llenarlas)."""
+
+    def visitar(nodo: Any) -> Any:
+        if isinstance(nodo, dict):
+            nuevo = {k: visitar(v) for k, v in nodo.items()}
+            if nuevo.get("type") == "object" and isinstance(nuevo.get("properties"), dict):
+                nuevo["required"] = list(nuevo["properties"])
+            return nuevo
+        if isinstance(nodo, list):
+            return [visitar(x) for x in nodo]
+        return nodo
+
+    resultado: dict[str, Any] = visitar(esquema)
+    return resultado
+
+
 class ExtractorClaude:
     """Lee con Claude. Usa el tiempo de espera y los reintentos del cliente del SDK (sin reintentos
     propios)."""
@@ -140,8 +209,9 @@ class ExtractorClaude:
         self._modelo = modelo
         self._effort = effort
         self._max_tokens = max_tokens
-        # Esquema JSON que acepta la salida estructurada (el mismo que usaría messages.parse()).
-        self._esquema = anthropic.transform_schema(LecturaExtraida)
+        # Esquema JSON que acepta la salida estructurada (el mismo que usaría messages.parse()), exigiendo
+        # todos los campos: los que tienen valor por defecto son solo para leer lecturas viejas.
+        self._esquema = exigir_todos(anthropic.transform_schema(LecturaExtraida))
 
     @property
     def modelo(self) -> str:

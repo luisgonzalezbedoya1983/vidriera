@@ -30,10 +30,13 @@ from app.modules.lecturas.extractores import (
     crear_extractor,
 )
 from app.modules.lecturas.models import Lectura
-from app.modules.lecturas.schemas import LecturaExtraida
+from app.modules.lecturas.reglas import completar_item
+from app.modules.lecturas.schemas import ItemLeido, LecturaExtraida
 from app.modules.usuarios.models import Rol
 from app.shared.dinero import pesos_desde_texto
 from tests.conftest import crear_empresa, crear_settings, crear_usuario, entrar
+
+ESPEJO = "Espejo biselado 4 mm con marco en aluminio"  # segundo ítem de ExtractorFalso
 
 
 def foto(formato: str = "JPEG", marca: bytes = b"") -> bytes:
@@ -107,6 +110,108 @@ def test_esquema_normaliza_valores_en_texto() -> None:
     )
     assert datos.items[0].valor == 1_700_000
     assert datos.totales[0].valor == 7_000_000
+
+
+# ------------------------------------------------------------------ esquema 0.4.0 y reglas de la aplicación
+LECTURA_VIEJA = {  # formato guardado en producción antes de la 0.4.0
+    "cliente": "Cliente viejo",
+    "empresa": "",
+    "fecha": "12 nov 2026",
+    "emisor": "",
+    "moneda": "COP",
+    "items": [
+        {
+            "detalle": "Ventana",
+            "medidas": "1x1",
+            "cantidad": "1",
+            "valor": 100,
+            "confianza": "alta",
+            "nota": "",
+        }
+    ],
+    "totales": [{"etiqueta": "TOTAL", "valor": 100}],
+    "advertencias": ["Validez: 8 días hábiles"],
+}
+
+
+def test_lecturas_viejas_siguen_siendo_validas() -> None:
+    datos = LecturaExtraida.model_validate(LECTURA_VIEJA)
+    assert datos.tipo_documento == "otro"
+    assert datos.fecha_iso is None
+    assert datos.condiciones == []
+    assert datos.iva is None
+    assert datos.items[0].valor_unitario is None
+
+
+def test_lectura_vieja_guardada_se_ve_por_la_api(app: FastAPI, cliente: TestClient) -> None:
+    lectura = subir(cliente, foto()).json()
+    with app.state.bd.sesion(escritura=True) as db:
+        fila = db.get(Lectura, lectura["id"])
+        assert fila is not None
+        fila.resultado = LECTURA_VIEJA
+        db.commit()
+    datos = cliente.get(f"/api/lecturas/{lectura['id']}").json()["resultado"]
+    assert datos["cliente"] == "Cliente viejo"
+    assert datos["subtotal"] is None
+    assert datos["condiciones"] == []
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("2026-11-12", "2026-11-12"),
+        (" 2026-11-12 ", "2026-11-12"),
+        ("12/11/26", None),  # el modelo debe mandarla normalizada; si no, se descarta
+        ("2026-13-40", None),
+        (None, None),
+        (20261112, None),
+    ],
+)
+def test_fecha_iso(texto: Any, esperado: str | None) -> None:
+    assert LecturaExtraida.model_validate({**LECTURA_VIEJA, "fecha_iso": texto}).fecha_iso == esperado
+
+
+def _item(**cambios: Any) -> ItemLeido:
+    base: dict[str, Any] = {
+        "detalle": "Vidrio",
+        "medidas": "",
+        "cantidad": "2 und",
+        "cantidad_numero": 2,
+        "valor_unitario": 150_000,
+        "valor": None,
+        "confianza": "alta",
+        "nota": "",
+    }
+    return ItemLeido.model_validate({**base, **cambios})
+
+
+def test_calcula_valor_de_la_linea() -> None:
+    completo = completar_item(_item())
+    assert completo.valor == 300_000
+    assert completo.nota == "Valor calculado: $150.000 × 2."
+    assert completar_item(_item(cantidad_numero=2.5)).valor == 375_000
+
+
+@pytest.mark.parametrize(
+    "cambios", [{"valor_unitario": None}, {"cantidad_numero": None}, {"cantidad_numero": 0}]
+)
+def test_no_calcula_sin_datos(cambios: dict[str, Any]) -> None:
+    item = _item(**cambios)
+    assert completar_item(item) == item
+
+
+def test_total_de_linea_distinto_se_conserva_con_nota() -> None:
+    distinto = completar_item(_item(valor=290_000, nota="tachón"))
+    assert distinto.valor == 290_000
+    assert distinto.confianza == "media"
+    assert distinto.nota.startswith("tachón El unitario × cantidad da $300.000")
+    assert completar_item(_item(valor=290_000, confianza="baja")).confianza == "baja"
+    igual = _item(valor=300_001)  # redondeo de 1 peso: no es diferencia
+    assert completar_item(igual) == igual
+
+
+def test_no_calcula_si_se_pasa_del_maximo() -> None:
+    assert completar_item(_item(valor_unitario=999_999_999_999)).valor is None
 
 
 # ------------------------------------------------------------------ validación local del archivo
@@ -207,11 +312,31 @@ def test_claude_pdf_va_como_documento() -> None:
 
 
 def test_prompt_de_sistema_fijo() -> None:
-    import re
+    """Es una constante sin datos variables (fechas del día, empresa...): se puede guardar en caché."""
+    assert "{" not in PROMPT_SISTEMA
+    for tema in (
+        "escritas a mano",
+        "filas partidas",
+        "millones",
+        "NUNCA invente",
+        "firmas",
+        "ref 744",
+        "c/u",
+        "Tachones",
+        "2 und",
+        "12/11/26",
+        "NUNCA\n    en `advertencias`",
+        "tipo_documento",
+    ):
+        assert tema in PROMPT_SISTEMA, tema
 
-    assert not re.search(r"20\d\d", PROMPT_SISTEMA)  # sin fechas: se puede cachear
-    for tema in ("manuscrita", "filas partidas", "millones", "NUNCA invente", "firmas", "ref 744"):
-        assert tema in PROMPT_SISTEMA
+
+def test_esquema_exige_todos_los_campos() -> None:
+    esquema = extractor(ClienteFalso())._esquema
+    assert set(esquema["required"]) == set(LecturaExtraida.model_fields)
+    item = esquema["$defs"]["ItemLeido"]
+    assert "valor_unitario" in item["required"]
+    assert "fecha_iso" in esquema["properties"]
 
 
 def test_fallback_solo_en_modelos_que_lo_admiten() -> None:
@@ -304,7 +429,9 @@ def test_extractor_falso_es_determinista() -> None:
     a = ExtractorFalso().extraer(b"abc", "image/png")
     b = ExtractorFalso().extraer(b"abc", "image/png")
     assert a == b
-    assert a.datos.items[1].valor is None
+    assert a.datos.tipo_documento == "factura"
+    assert a.datos.iva is not None
+    assert a.datos.iva.porcentaje == 19
 
 
 def test_crear_extractor_segun_configuracion(tmp_path: Path) -> None:
@@ -329,6 +456,7 @@ def test_flujo_completo_y_catalogo(cliente: TestClient) -> None:
         "usadas_mes": 0,
         "restantes": 10,
     }
+    cliente.post("/api/catalogo", json={"texto": ESPEJO})  # ya estaba en el catálogo
     r = subir(cliente, foto())
     assert r.status_code == 202
     assert r.json()["estado"] == "procesando"
@@ -336,11 +464,15 @@ def test_flujo_completo_y_catalogo(cliente: TestClient) -> None:
     lectura = cliente.get(f"/api/lecturas/{r.json()['id']}").json()
     assert lectura["estado"] == "lista"
     items = lectura["resultado"]["items"]
-    assert items[0]["medidas"] == "1.20x1.50=2\n0.80x1.00=1"
+    assert items[0]["medidas"] == "1.20x1.50=2"
     assert items[0]["catalogo"] is None
-    assert items[1]["confianza"] == "baja"
-    # "Puertas mesón en marco aluminio y acrílico" ya está en el catálogo (semilla de 0002)
-    assert items[1]["catalogo"]["texto"] == "Puertas mesón en marco aluminio y acrílico"
+    assert items[0]["valor"] == 1_700_000  # 2 × 850.000: lo calcula la aplicación
+    assert "Valor calculado" in items[0]["nota"]
+    assert items[1]["confianza"] == "media"
+    assert items[1]["catalogo"]["texto"] == ESPEJO
+    assert lectura["resultado"]["tipo_documento"] == "factura"
+    assert lectura["resultado"]["iva"] == {"valor": 380_000, "porcentaje": 19.0}
+    assert lectura["resultado"]["condiciones"] == ["Factura válida por 8 días hábiles", "50% de anticipo"]
 
     agregar = {
         "items": [
@@ -354,35 +486,37 @@ def test_flujo_completo_y_catalogo(cliente: TestClient) -> None:
     leido = next(p for p in nuevo if p["origen"] == "lectura")
     assert leido["precio_base"] == 1_700_000
     assert leido["lectura_id"] == lectura["id"]
-    existente = cliente.get("/api/catalogo", params={"q": "meson acrilico"}).json()["items"][0]
+    existente = cliente.get("/api/catalogo", params={"q": "espejo biselado"}).json()["items"][0]
     assert existente["precio_base"] is None  # sin confirmar, no se cambia
     agregar["items"][1]["actualizar_precio"] = True
     res = cliente.post(f"/api/lecturas/{lectura['id']}/catalogo", json=agregar).json()
     assert res[1]["resultado"] == "precio_actualizado"
     assert (
-        cliente.get("/api/catalogo", params={"q": "meson acrilico"}).json()["items"][0]["precio_base"]
+        cliente.get("/api/catalogo", params={"q": "espejo biselado"}).json()["items"][0]["precio_base"]
         == 650_000
     )
     # la lectura ahora marca los dos como existentes
     items = cliente.get(f"/api/lecturas/{lectura['id']}").json()["resultado"]["items"]
-    assert all(i["catalogo"] is not None for i in items)
+    assert all(i["catalogo"] is not None for i in items[:2])
 
 
 def test_no_reactiva_eliminados_sin_preguntar(cliente: TestClient) -> None:
+    espejo = cliente.post("/api/catalogo", json={"texto": ESPEJO}).json()
+    cliente.delete(f"/api/catalogo/{espejo['id']}")
     lectura = subir(cliente, foto()).json()
-    meson = cliente.get("/api/catalogo", params={"q": "meson acrilico"}).json()["items"][0]
-    cliente.delete(f"/api/catalogo/{meson['id']}")
-    item = {"detalle": meson["texto"], "precio_base": 1}
+    item = {"detalle": ESPEJO, "precio_base": 1}
     res = cliente.post(f"/api/lecturas/{lectura['id']}/catalogo", json={"items": [item]}).json()
     assert res[0]["resultado"] == "ignorado"
-    assert cliente.get("/api/catalogo", params={"q": "meson acrilico"}).json()["total"] == 0
+    assert cliente.get("/api/catalogo", params={"q": "espejo biselado"}).json()["total"] == 0
     detalle = cliente.get(f"/api/lecturas/{lectura['id']}").json()["resultado"]["items"][1]["catalogo"]
     assert detalle["ignorado"] is True  # la interfaz pregunta antes de reactivar
     res = cliente.post(
         f"/api/lecturas/{lectura['id']}/catalogo", json={"items": [{**item, "reactivar": True}]}
     ).json()
     assert res[0]["resultado"] == "reactivado"
-    assert cliente.get("/api/catalogo", params={"q": "meson acrilico"}).json()["items"][0]["precio_base"] == 1
+    assert (
+        cliente.get("/api/catalogo", params={"q": "espejo biselado"}).json()["items"][0]["precio_base"] == 1
+    )
 
 
 def test_validacion_de_tipo_y_tamano(app: FastAPI, cliente: TestClient) -> None:
