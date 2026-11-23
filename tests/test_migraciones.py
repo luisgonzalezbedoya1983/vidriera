@@ -171,17 +171,17 @@ def test_migracion_0003_con_datos(tmp_path: Path) -> None:
     app = create_app(crear_settings(tmp_path, database_url=f"sqlite:///{tmp_path / 'prod.db'}"))
     with TestClient(app):
         crear_usuario(app, "mauricio")
-        c = entrar(app, "mauricio")
-        lista = c.get("/api/cotizaciones").json()
+        web = entrar(app, "mauricio")
+        lista = web.get("/api/cotizaciones").json()
         assert lista["total"] == 2  # la eliminada sigue eliminada
-        assert c.get("/api/cotizaciones/1").json()["totales_extra"] == [{"etiqueta": "TOTAL B", "valor": 5}]
-        assert c.get("/api/cotizaciones/1/versiones").json()[0]["numero"] == 1
-        nueva = c.post("/api/cotizaciones", json={"cliente": "Nueva", "items": []}).json()
+        assert web.get("/api/cotizaciones/1").json()["totales_extra"] == [{"etiqueta": "TOTAL B", "valor": 5}]
+        assert web.get("/api/cotizaciones/1/versiones").json()[0]["numero"] == 1
+        nueva = web.post("/api/cotizaciones", json={"cliente": "Nueva", "items": []}).json()
         assert nueva["numero"] == 4
-        cfg = c.get("/api/config").json()
+        cfg = web.get("/api/config").json()
         assert cfg["negocio"]["nombre"] == "Aluvidrios del Eje SAS"
         assert cfg["ciudad"] == "Pereira"
-        assert c.get("/api/catalogo", params={"limit": 50}).json()["total"] >= 6  # semilla de 0002
+        assert web.get("/api/catalogo", params={"limit": 50}).json()["total"] >= 6  # semilla de 0002
 
 
 def test_migracion_0003_sin_configuracion_guardada_usa_la_de_aluvidrios(tmp_path: Path) -> None:
