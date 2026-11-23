@@ -265,7 +265,7 @@ def upgrade() -> None:
             ],
         )
 
-    filas = []
+    filas: list[dict[str, Any]] = []
     for tipo in ("logo", "firma"):
         ruta = SEMILLAS / f"{tipo}.png"
         if not ruta.exists():
@@ -287,6 +287,29 @@ def upgrade() -> None:
         )
     if filas:
         op.bulk_insert(archivos, filas)
+    _referenciar_imagenes_en_versiones({str(f["tipo"]): f for f in filas})
+
+
+def _referenciar_imagenes_en_versiones(semillas: dict[str, dict[str, Any]]) -> None:
+    """Las versiones enviadas antes de 0003 usaban siempre el logo y la firma fijos de la app (los mismos
+    bytes que ahora son las semillas de la empresa 1). Se les agrega la referencia (sha256) a esos archivos
+    para que al volver a descargarlas salga exactamente el mismo PDF. Nada más cambia en el documento."""
+
+    def ref(tipo: str) -> dict[str, Any] | None:
+        f = semillas.get(tipo)
+        return {k: f[k] for k in ("sha256", "mime", "ancho", "alto")} if f else None
+
+    versiones = sa.table("cotizacion_versiones", sa.column("id", sa.Integer()), sa.column("snapshot", JSON))
+    bind = op.get_bind()
+    for vid, snapshot in bind.execute(sa.select(versiones.c.id, versiones.c.snapshot)).all():
+        datos = _leer_json(snapshot)
+        doc = datos.get("documento")
+        if not isinstance(doc, dict) or "logo" in doc:
+            continue
+        doc["logo"] = ref("logo")
+        doc["firma"] = ref("firma") if doc.get("firma") else None
+        doc["esquema"] = 2
+        bind.execute(versiones.update().where(versiones.c.id == vid).values(snapshot=datos))
 
 
 def _recrear_con_empresa(

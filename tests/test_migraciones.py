@@ -152,6 +152,14 @@ def test_migracion_0003_con_datos(tmp_path: Path) -> None:
         )
         assert tipos == ["firma", "logo"]
         assert _contar(engine, "usuarios") == 0  # los usuarios se crean con la CLI
+        # las versiones viejas quedan apuntando al logo y la firma originales (mismo PDF)
+        snap = json.loads(c.execute(text("SELECT snapshot FROM cotizacion_versiones")).scalar_one())
+        shas: dict[str, str] = {
+            str(f[0]): str(f[1]) for f in c.execute(text("SELECT tipo, sha256 FROM empresa_archivos"))
+        }
+        assert snap["documento"]["logo"]["sha256"] == shas["logo"]
+        assert snap["documento"]["firma"]["sha256"] == shas["firma"]
+        assert snap["documento"]["esquema"] == 2
     engine.dispose()
 
     # La app sigue numerando desde 4 en Aluvidrios y lee todo bien
