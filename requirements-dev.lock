@@ -1,12 +1,15 @@
-# Desarrollo: producción + herramientas (lo instala `make install`)
+# Desarrollo: producción + herramientas (`make install`)
 # Generado con `make lock` (scripts/lock.py) desde pyproject.toml. No editar a mano.
 # Python 3.15.2
 alembic==1.20.1
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
+argon2-cffi==25.1.0
+argon2-cffi-bindings==26.2.0
 ast-serialize==0.13.1
 certifi==2026.11.20
+cffi==2.1.1
 cfgv==3.5.0
 click==8.5.1
 coverage==7.17.5
@@ -34,6 +37,7 @@ pillow==13.0.0
 platformdirs==4.14.8
 pluggy==1.7.0
 pre-commit==4.7.0
+pycparser==3.12
 pydantic==2.14.4
 pydantic-core==2.50.5
 pydantic-settings==2.16.3

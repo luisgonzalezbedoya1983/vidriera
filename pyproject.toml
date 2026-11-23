@@ -19,6 +19,7 @@ dependencies = [
   "pydantic~=2.14",
   "pydantic-settings~=2.16",
   "itsdangerous~=2.2",
+  "argon2-cffi~=25.1",
 ]
 
 [project.optional-dependencies]
