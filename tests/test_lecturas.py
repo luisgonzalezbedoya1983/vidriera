@@ -270,6 +270,19 @@ def test_fallback_solo_en_modelos_que_lo_admiten() -> None:
         ),
         (
             ClienteFalso(
+                error=anthropic.BadRequestError(
+                    "You have reached your specified API usage limits. You will regain access on 2026-12-01.",
+                    response=httpx2.Response(
+                        400, request=httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+                    ),
+                    body=None,
+                )
+            ),
+            "lectura_limite_cuenta",
+            False,
+        ),
+        (
+            ClienteFalso(
                 error=anthropic.APIConnectionError(
                     request=httpx2.Request("POST", "https://api.anthropic.com")
                 )
@@ -476,3 +489,20 @@ def test_lectura_interrumpida(app: FastAPI, cliente: TestClient) -> None:
         ).status_code
         == 409
     )
+
+
+class _ExtractorSinSaldo:
+    modelo = "claude-haiku-5-5"
+
+    def extraer(self, archivo: bytes, mime: str) -> Extraccion:
+        raise ErrorLectura("La lectura de fotos está en pausa.", codigo="lectura_limite_cuenta")
+
+
+def test_limite_de_la_cuenta_no_descuenta_lecturas(app: FastAPI, cliente: TestClient) -> None:
+    app.state.extractor = _ExtractorSinSaldo()
+    r = subir(cliente, foto()).json()
+    lectura = cliente.get(f"/api/lecturas/{r['id']}").json()
+    assert lectura["estado"] == "error"
+    assert lectura["error_codigo"] == "lectura_limite_cuenta"
+    assert "pausa" in lectura["error"]
+    assert cliente.get("/api/lecturas/config").json()["restantes"] == 10

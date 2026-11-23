@@ -69,6 +69,11 @@ class Extraccion:
     uso: UsoApi
 
 
+# Fallas que no son del usuario ni de su archivo: no descuentan del límite mensual de la empresa.
+CODIGO_LIMITE_CUENTA = "lectura_limite_cuenta"
+CODIGOS_QUE_NO_CUENTAN = frozenset({CODIGO_LIMITE_CUENTA})
+
+
 class ErrorLectura(ErrorDominio):
     """Falla al leer (se guarda en la lectura con su código; el mensaje es para la persona)."""
 
@@ -183,7 +188,16 @@ class ExtractorClaude:
                 codigo="lectura_ocupada",
             ) from exc
         except anthropic.BadRequestError as exc:
-            log.warning("Lectura rechazada por la API (400): %s", getattr(exc, "request_id", None))
+            log.warning(
+                "Lectura rechazada por la API (400): %s %s", getattr(exc, "request_id", None), exc.message
+            )
+            if "usage limit" in exc.message.lower():
+                # Límite de gasto de la cuenta de Anthropic: no es culpa del archivo ni de quien lo sube.
+                raise ErrorLectura(
+                    "La lectura de fotos está en pausa: la cuenta del servicio de IA llegó a su límite de "
+                    "gasto. Avise al administrador de la plataforma.",
+                    codigo=CODIGO_LIMITE_CUENTA,
+                ) from exc
             raise ErrorLectura(
                 "El archivo no se pudo procesar. Pruebe con otra foto o un PDF más pequeño.",
                 codigo="lectura_invalida",
