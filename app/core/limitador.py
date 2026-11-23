@@ -37,6 +37,10 @@ class LimitadorIntentos:
         for clave in [k for k, c in self._intentos.items() if not c or ahora - c[-1] >= self.ventana]:
             del self._intentos[clave]
 
+    def limpiar(self, clave: str) -> None:
+        with self._candado:
+            self._intentos.pop(clave, None)
+
     def reiniciar(self) -> None:
         with self._candado:
             self._intentos.clear()

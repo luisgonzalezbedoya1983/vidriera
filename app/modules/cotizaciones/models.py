@@ -1,5 +1,8 @@
 """Modelo de cotizaciones.
 
+Multiempresa: todas las tablas llevan `empresa_id` (también las hijas, para que cada consulta pueda
+filtrar por empresa sin depender de un JOIN). El número es único por empresa.
+
 Preparado para clientes: cuando exista el módulo `clientes`, se agrega una columna opcional
 `cliente_id` (FK a clientes.id, ON DELETE SET NULL) con una migración nueva. Los campos de texto
 `cliente`, `empresa` y `cedula` se conservan como "foto" de los datos impresos en la cotización.
@@ -16,12 +19,15 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.shared.modelos import Base, ConMarcasDeTiempo
 
+EMPRESA_FK = "empresas.id"
+
 
 class Cotizacion(ConMarcasDeTiempo, Base):
     __tablename__ = "cotizaciones"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    numero: Mapped[int] = mapped_column(unique=True)
+    empresa_id: Mapped[int] = mapped_column(ForeignKey(EMPRESA_FK, ondelete="RESTRICT"))
+    numero: Mapped[int] = mapped_column()  # consecutivo por empresa
     cliente: Mapped[str] = mapped_column(String(150), default="")
     empresa: Mapped[str] = mapped_column(String(150), default="")
     cedula: Mapped[str] = mapped_column(String(30), default="")
@@ -48,7 +54,10 @@ class Cotizacion(ConMarcasDeTiempo, Base):
         order_by="CotizacionTotal.orden", cascade="all, delete-orphan", lazy="selectin"
     )
 
-    __table_args__ = (Index("ix_cotizaciones_lista", "eliminada_en", "actualizada"),)
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "numero", name="uq_cotizaciones_empresa_numero"),
+        Index("ix_cotizaciones_lista", "empresa_id", "eliminada_en", "actualizada"),
+    )
     # Concurrencia optimista: el ORM agrega "WHERE version = :v" a cada UPDATE.
     __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
 
@@ -57,6 +66,7 @@ class CotizacionItem(Base):
     __tablename__ = "cotizacion_items"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    empresa_id: Mapped[int] = mapped_column(ForeignKey(EMPRESA_FK, ondelete="RESTRICT"), index=True)
     cotizacion_id: Mapped[int] = mapped_column(ForeignKey("cotizaciones.id", ondelete="CASCADE"), index=True)
     orden: Mapped[int] = mapped_column()
     detalle: Mapped[str] = mapped_column(Text, default="")
@@ -70,6 +80,7 @@ class CotizacionTotal(Base):
     __tablename__ = "cotizacion_totales"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    empresa_id: Mapped[int] = mapped_column(ForeignKey(EMPRESA_FK, ondelete="RESTRICT"), index=True)
     cotizacion_id: Mapped[int] = mapped_column(ForeignKey("cotizaciones.id", ondelete="CASCADE"), index=True)
     orden: Mapped[int] = mapped_column()
     etiqueta: Mapped[str] = mapped_column(String(120))
@@ -82,6 +93,7 @@ class CotizacionVersion(Base):
     __tablename__ = "cotizacion_versiones"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    empresa_id: Mapped[int] = mapped_column(ForeignKey(EMPRESA_FK, ondelete="RESTRICT"), index=True)
     cotizacion_id: Mapped[int] = mapped_column(ForeignKey("cotizaciones.id", ondelete="RESTRICT"), index=True)
     numero: Mapped[int] = mapped_column()
     plantilla: Mapped[str] = mapped_column(String(30))

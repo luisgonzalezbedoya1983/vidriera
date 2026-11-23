@@ -56,7 +56,8 @@ class CabecerasSeguridad:
                 if self.hsts:
                     h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
                 if ruta.startswith("/api/") or ruta == "/healthz":
-                    h["Cache-Control"] = "no-store"
+                    # /api no se guarda en caché, salvo que la ruta diga otra cosa (logo y firma: privada).
+                    h.setdefault("Cache-Control", "no-store")
                 else:
                     # Estáticos: siempre se revalidan con ETag (barato y nunca quedan viejos).
                     h.setdefault("Cache-Control", "no-cache")
@@ -68,18 +69,20 @@ class CabecerasSeguridad:
 class LimiteCuerpo:
     """Rechaza cuerpos más grandes que `maximo` bytes (con o sin Content-Length)."""
 
-    def __init__(self, app: ASGIApp, *, maximo: int) -> None:
+    def __init__(self, app: ASGIApp, *, maximo: int, excepciones: dict[str, int] | None = None) -> None:
         self.app = app
         self.maximo = maximo
+        self.excepciones = excepciones or {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        maximo = self.excepciones.get(scope.get("path", ""), self.maximo)
         largo = Headers(scope=scope).get("content-length")
         if largo is not None:
             try:
-                excede = int(largo) > self.maximo
+                excede = int(largo) > maximo
             except ValueError:
                 excede = True
             if excede:
@@ -94,7 +97,7 @@ class LimiteCuerpo:
             mensaje = await receive()
             if mensaje["type"] == "http.request":
                 recibido += len(mensaje.get("body", b""))
-                if recibido > self.maximo:
+                if recibido > maximo:
                     # FastAPI vuelve a lanzar HTTPException al leer el cuerpo: lo atiende el manejador común.
                     raise HTTPException(status_code=413)
             return mensaje

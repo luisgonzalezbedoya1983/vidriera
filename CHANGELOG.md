@@ -7,6 +7,41 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.2.0] - 2026-11-24
+
+### Agregado
+
+- **Usuarios y empresas (multiempresa).** Cada empresa tiene sus usuarios, cotizaciones, catálogo,
+  configuración, consecutivo (empieza en 001), logo y firma, aislados por `empresa_id` en todas las tablas.
+- Roles: superadministrador (plataforma), administrador (todo en su empresa) y vendedor (cotizaciones y
+  catálogo), aplicados en el backend.
+- Inicio de sesión con usuario y contraseña (argon2id), límites de intentos por IP y por usuario,
+  contraseña temporal con cambio obligatorio y `POST /api/cuenta/password`.
+- `/api/usuarios` (administrador) y `/api/admin/empresas` (superadministrador).
+- Logo y firma por empresa (`/api/empresa/logo`, `/api/empresa/firma`), PNG o JPEG de hasta 512 KB.
+- CLI de operación: `python -m app.cli crear-empresa | crear-usuario | restablecer-password | listar`
+  y sus `make` equivalentes.
+- Interfaz: login con usuario, pantalla de cambio de contraseña, empresa y usuario en el encabezado,
+  Ajustes según el rol (mi cuenta, logo y firma con vista previa, usuarios, empresas).
+- Migración 0003: todos los datos existentes pasan a la empresa "Aluvidrios del Eje".
+- ADR-018 a ADR-021.
+
+### Cambiado
+
+- El borrador local se guarda por usuario y empresa.
+- Las versiones guardan la referencia (sha256) del logo y la firma usados.
+- Empresas nuevas arrancan con textos genéricos, firma desactivada y catálogo vacío.
+- La exportación JSON/CSV es solo para administradores.
+
+### Eliminado
+
+- `APP_PASSWORD` (contraseña única del negocio).
+
+### Seguridad
+
+- La firma ya no se sirve como archivo público (`/img/firma.png`).
+- Un recurso de otra empresa responde 404.
+
 ## [0.1.1] - 2026-11-23
 
 ### Corregido
@@ -44,6 +79,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   `datos`, apagado automático, health check).
 - Pruebas (pytest), ruff, mypy estricto, pre-commit, Makefile y archivos de bloqueo de dependencias.
 
-[Sin publicar]: https://example.invalid/compare/v0.1.1...HEAD
+[Sin publicar]: https://example.invalid/compare/v0.2.0...HEAD
+[0.2.0]: https://example.invalid/compare/v0.1.1...v0.2.0
 [0.1.1]: https://example.invalid/compare/v0.1.0...v0.1.1
 [0.1.0]: https://example.invalid/releases/tag/v0.1.0

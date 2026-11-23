@@ -4,7 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.core.dependencias import DbSesion
+from app.core.dependencias import Config, DbSesion
+from app.modules.auth.contexto import Contexto
 from app.modules.catalogo.service import CatalogoServicio
 from app.modules.configuracion.service import ConfiguracionServicio
 from app.modules.cotizaciones.schemas import (
@@ -16,13 +17,20 @@ from app.modules.cotizaciones.schemas import (
     VersionResumen,
 )
 from app.modules.cotizaciones.service import CotizacionesServicio
+from app.modules.empresas.service import ArchivosServicio
 from app.shared.paginacion import Pagina
 
 router = APIRouter(prefix="/cotizaciones", tags=["cotizaciones"])
 
 
-def servicio(db: DbSesion) -> CotizacionesServicio:
-    return CotizacionesServicio(db, CatalogoServicio(db), ConfiguracionServicio(db))
+def servicio(db: DbSesion, ctx: Contexto, settings: Config) -> CotizacionesServicio:
+    return CotizacionesServicio(
+        db,
+        ctx,
+        CatalogoServicio(db, ctx.empresa_id),
+        ConfiguracionServicio(db, ctx.empresa_id),
+        ArchivosServicio(db, ctx.empresa_id, settings.max_archivo_bytes),
+    )
 
 
 Servicio = Annotated[CotizacionesServicio, Depends(servicio)]

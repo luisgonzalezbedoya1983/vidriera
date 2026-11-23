@@ -16,16 +16,12 @@ from app.shared.esquemas import EsquemaEntrada
 PlantillaPdf = Literal["clasica", "profesional"]
 PLANTILLAS_PDF: tuple[str, ...] = ("clasica", "profesional")
 
-CONDICIONES_ESTANDAR = (
-    "*Cotización valida por 15 días hábiles.\n"
-    "*Tiempo entrega 20 dias habiles\n"
-    "*Modalidad 50% anticipo y 50% a la entrega del servicio.\n"
-    "*incluido servicio de instalación."
-)
-CONDICIONES_RAPIDA = (
-    "*Cotización valida por 8 días hábiles.\n"
-    "*Modalidad 50% anticipo y 50% a la entrega del servicio.\n"
-    "*incluido servicio de instalación."
+# Valores por defecto GENÉRICOS para empresas nuevas. Los propios de Aluvidrios del Eje (Pereira,
+# representante, teléfono, condiciones y plantillas) se cargan solo en esa empresa (migración 0003).
+CONDICIONES_GENERICAS = (
+    "*Cotización válida por 15 días hábiles.\n"
+    "*Forma de pago: 50% de anticipo y 50% a la entrega.\n"
+    "*Incluye instalación."
 )
 
 
@@ -43,9 +39,9 @@ class TextosPdf(EsquemaEntrada):
     col_total: str = _texto("Total", "Encabezado de la columna de valor")
     total: str = _texto("TOTAL", "Etiqueta de la fila de total")
     cargo: str = _texto("REPRESENTANTE LEGAL", "Cargo de quien firma")
-    nombre: str = _texto("MAURICIO GONZALEZ", "Nombre de quien firma")
+    nombre: str = _texto("", "Nombre de quien firma")
     tel: str = _texto("TEL:", "Antes del teléfono de quien firma")
-    telefono: str = _texto("3207380648", "Teléfono de quien firma", maximo=40)
+    telefono: str = _texto("", "Teléfono de quien firma", maximo=40)
     titulo: str = _texto("COTIZACIÓN", "Título del documento", "profesional")
     numero: str = _texto("N°", "Antes del número de cotización", "profesional")
     fecha: str = _texto("Fecha:", "Antes de la fecha", "profesional")
@@ -64,9 +60,10 @@ CLAVES_TEXTOS: frozenset[str] = frozenset(TextosPdf.model_fields)
 
 
 class DatosNegocio(EsquemaEntrada):
-    """Encabezado de la plantilla profesional. Lo que esté vacío no se imprime."""
+    """Encabezado de la plantilla profesional. Lo que esté vacío no se imprime.
+    Se guarda en la tabla `empresas` (no en el JSON de configuración)."""
 
-    nombre: str = Field(default="Aluvidrios del Eje", max_length=120)
+    nombre: str = Field(default="", max_length=150)
     nit: str = Field(default="", max_length=40)
     direccion: str = Field(default="", max_length=160)
     telefono: str = Field(default="", max_length=60)
@@ -80,19 +77,16 @@ class PlantillaCondiciones(EsquemaEntrada):
 
 
 def _plantillas_iniciales() -> list[PlantillaCondiciones]:
-    return [
-        PlantillaCondiciones(nombre="Estándar 15 días", texto=CONDICIONES_ESTANDAR, dias_validez=15),
-        PlantillaCondiciones(nombre="Rápida 8 días", texto=CONDICIONES_RAPIDA, dias_validez=8),
-    ]
+    return [PlantillaCondiciones(nombre="Estándar 15 días", texto=CONDICIONES_GENERICAS, dias_validez=15)]
 
 
 class ConfiguracionNegocio(EsquemaEntrada):
     """Datos fijos del negocio (PUT /api/config recibe el objeto completo)."""
 
-    ciudad: str = Field(default="Pereira", max_length=80)
+    ciudad: str = Field(default="", max_length=80)
     intro: str = Field(default="A Continuación, el detallado del servicio solicitado:", max_length=500)
-    condiciones: str = Field(default=CONDICIONES_ESTANDAR, max_length=3000)
-    firma: bool = True
+    condiciones: str = Field(default=CONDICIONES_GENERICAS, max_length=3000)
+    firma: bool = False
     plantilla_pdf: PlantillaPdf = "clasica"
     dias_validez: int = Field(default=15, ge=1, le=365)
     negocio: DatosNegocio = Field(default_factory=DatosNegocio)

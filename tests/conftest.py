@@ -10,22 +10,61 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.core.config import Settings
+from app.core.db import BaseDatos
 from app.main import create_app
+from app.modules.empresas.service import EmpresasServicio
+from app.modules.usuarios.models import Rol
+from app.modules.usuarios.service import UsuariosServicio
 
 PASSWORD = "clave-de-prueba-123"
 SECRETO = "x" * 48
+ADMIN = "admin-aluvidrios"  # admin de la empresa 1 (Aluvidrios, creada por la migración 0003)
 
 
 def crear_settings(tmp_path: Path, **extra: Any) -> Settings:
     valores: dict[str, Any] = {
-        "app_password": SecretStr(PASSWORD),
         "session_secret": SecretStr(SECRETO),
         "database_url": f"sqlite:///{tmp_path / 'prueba.db'}",
         "cookie_secure": False,
         "log_level": "WARNING",
+        # Argon2 liviano para que las pruebas sean rápidas (producción usa el perfil del RFC 9106).
+        "argon2_tiempo": 1,
+        "argon2_memoria_kib": 64,
+        "argon2_paralelismo": 1,
     }
     valores.update(extra)
     return Settings(_env_file=None, **valores)
+
+
+def crear_empresa(app: FastAPI, nombre: str, slug: str) -> int:
+    bd: BaseDatos = app.state.bd
+    with bd.sesion(escritura=True) as db:
+        return EmpresasServicio(db).crear_empresa(nombre, slug).id
+
+
+def crear_usuario(
+    app: FastAPI,
+    usuario: str,
+    *,
+    empresa_id: int = 1,
+    rol: Rol = Rol.ADMIN,
+    password: str | None = PASSWORD,
+) -> tuple[int, str]:
+    """Crea un usuario directamente (sin API). Devuelve (id, contraseña); con password=None queda temporal."""
+    bd: BaseDatos = app.state.bd
+    with bd.sesion(escritura=True) as db:
+        u, temporal = UsuariosServicio(db, empresa_id, app.state.contrasenas).crear(
+            usuario, usuario.title(), rol, password=password
+        )
+        return u.id, password or temporal or ""
+
+
+def entrar(app: FastAPI, usuario: str, password: str = PASSWORD) -> TestClient:
+    """Cliente nuevo (cookies propias) con la sesión iniciada."""
+    c = TestClient(app)
+    r = c.post("/api/login", json={"usuario": usuario, "password": password})
+    assert r.status_code == 200, r.text
+    return c
 
 
 @pytest.fixture
@@ -40,15 +79,25 @@ def app(settings: Settings) -> FastAPI:
 
 @pytest.fixture
 def anonimo(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app) as cliente:
+    with TestClient(app) as cliente:  # arranca la app (migraciones)
         yield cliente
 
 
 @pytest.fixture
-def cliente(anonimo: TestClient) -> TestClient:
-    r = anonimo.post("/api/login", json={"password": PASSWORD})
+def cliente(app: FastAPI, anonimo: TestClient) -> TestClient:
+    """Admin de Aluvidrios (empresa 1) con la sesión iniciada."""
+    crear_usuario(app, ADMIN)
+    r = anonimo.post("/api/login", json={"usuario": ADMIN, "password": PASSWORD})
     assert r.status_code == 200
     return anonimo
+
+
+@pytest.fixture
+def otra_empresa(app: FastAPI, anonimo: TestClient) -> TestClient:
+    """Admin de una segunda empresa ("Vidrios del Sur") con la sesión iniciada."""
+    empresa_id = crear_empresa(app, "Vidrios del Sur", "sur")
+    crear_usuario(app, "admin-sur", empresa_id=empresa_id)
+    return entrar(app, "admin-sur")
 
 
 def cotizacion_cafelia(**cambios: Any) -> dict[str, Any]:

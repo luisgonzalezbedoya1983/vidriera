@@ -18,20 +18,35 @@
 <!-- ============================================================ inicio de sesión -->
 <section id="vLogin" class="login" hidden>
   <form class="card" id="fLogin" autocomplete="on">
-    <img src="/img/logo.png" alt="Aluvidrios del Eje">
+    <img src="/img/logo.png" alt="">
     <h1>Cotizaciones</h1>
-    <p class="nota">Escriba la contraseña del negocio.</p>
+    <p class="nota">Entre con su usuario y contraseña.</p>
+    <label>Usuario<input id="usuario" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="60"></label>
     <label>Contraseña<input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
     <button class="btn pri wide" id="entrar" type="submit">Entrar</button>
     <p class="error" id="loginError" role="alert"></p>
   </form>
 </section>
 
+<!-- ============================================================ cambio de contraseña obligatorio -->
+<section id="vCambio" class="login" hidden>
+  <form class="card" id="fCambio">
+    <h1>Cambie su contraseña</h1>
+    <p class="nota" id="cambioNota">Está usando una contraseña temporal. Elija una nueva para continuar.</p>
+    <label>Contraseña actual (temporal)<input id="cambioActual" type="password" autocomplete="current-password" required maxlength="200"></label>
+    <label>Contraseña nueva <small>(mínimo 10 caracteres)</small><input id="cambioNueva" type="password" autocomplete="new-password" required minlength="10" maxlength="200"></label>
+    <label>Repita la contraseña nueva<input id="cambioRepite" type="password" autocomplete="new-password" required minlength="10" maxlength="200"></label>
+    <button class="btn pri wide" type="submit">Guardar y entrar</button>
+    <button class="btn wide" id="cambioSalir" type="button">Cerrar sesión</button>
+    <p class="error" id="cambioError" role="alert"></p>
+  </form>
+</section>
+
 <div id="app" hidden>
 <header>
   <div class="hin">
-    <img src="/img/logo.png" alt="Aluvidrios del Eje">
-    <h1>Cotizaciones<small>Aluvidrios del Eje</small></h1>
+    <img src="/img/logo.png" alt="">
+    <h1>Cotizaciones<small id="quien"></small></h1>
     <span id="st" class="pill warn" hidden>Sin conexión</span>
     <button class="icono" id="tAj" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
   </div>
@@ -132,15 +147,49 @@
 <!-- ============================================================ ajustes -->
 <main id="vAj" hidden>
   <section class="card">
+    <h2>Mi cuenta</h2>
+    <p class="nota" id="miCuenta"></p>
+    <details>
+      <summary>Cambiar mi contraseña</summary>
+      <form id="fMiPassword">
+        <label>Contraseña actual<input name="actual" type="password" autocomplete="current-password" required maxlength="200"></label>
+        <label>Contraseña nueva <small>(mínimo 10 caracteres)</small><input name="nueva" type="password" autocomplete="new-password" required minlength="10" maxlength="200"></label>
+        <label>Repita la contraseña nueva<input name="repite" type="password" autocomplete="new-password" required minlength="10" maxlength="200"></label>
+        <button class="btn pri" type="submit">Cambiar contraseña</button>
+      </form>
+    </details>
+  </section>
+
+  <div data-rol="admin">
+  <section class="card">
     <h2>Datos del negocio</h2>
     <p class="nota">Encabezado de la plantilla profesional. Lo que deje vacío no se imprime.</p>
-    <label>Nombre<input data-n="nombre" maxlength="120"></label>
+    <label>Nombre<input data-n="nombre" maxlength="150"></label>
     <div class="row">
       <label>NIT<input data-n="nit" maxlength="40"></label>
       <label>Teléfono<input data-n="telefono" inputmode="tel" maxlength="60"></label>
     </div>
     <label>Dirección<input data-n="direccion" maxlength="160"></label>
     <label>Correo<input data-n="correo" type="email" maxlength="120"></label>
+  </section>
+
+  <section class="card">
+    <h2>Logo y firma</h2>
+    <p class="nota">PNG o JPEG de máximo 512 KB. Solo los ve su empresa. Sin logo o sin firma, el PDF sale sin esa imagen.</p>
+    <div class="archivos">
+      <div class="archivo" data-tipo="logo">
+        <b>Logo</b>
+        <div class="vista"><img alt="Logo actual" hidden><span class="nota">Sin logo</span></div>
+        <label class="btn sm">Cambiar<input type="file" accept="image/png,image/jpeg" hidden></label>
+        <button class="btn sm danger" type="button" data-a="quitar">Quitar</button>
+      </div>
+      <div class="archivo" data-tipo="firma">
+        <b>Firma</b>
+        <div class="vista"><img alt="Firma actual" hidden><span class="nota">Sin firma</span></div>
+        <label class="btn sm">Cambiar<input type="file" accept="image/png,image/jpeg" hidden></label>
+        <button class="btn sm danger" type="button" data-a="quitar">Quitar</button>
+      </div>
+    </div>
   </section>
 
   <section class="card">
@@ -171,16 +220,23 @@
     <button class="btn" id="addPlantilla" type="button">+ Agregar plantilla</button>
   </section>
 
-  <button class="btn pri wide" id="cfgSave" type="button">Guardar ajustes</button>
-  <p></p>
+  <button class="btn pri wide espacio" id="cfgSave" type="button">Guardar ajustes</button>
 
   <section class="card">
-    <h2>Apariencia</h2>
-    <label>Tema<select id="tema">
-      <option value="">Automático (según el celular)</option>
-      <option value="light">Claro</option>
-      <option value="dark">Oscuro</option>
-    </select></label>
+    <h2>Usuarios</h2>
+    <p class="nota">Personas que entran a la app de esta empresa.</p>
+    <div id="listaUsuarios"></div>
+    <details>
+      <summary>Agregar usuario</summary>
+      <form id="fUsuario">
+        <div class="row">
+          <label>Usuario <small>(para entrar)</small><input name="usuario" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="60" placeholder="ana.gomez"></label>
+          <label>Nombre<input name="nombre" required maxlength="120" placeholder="Ana Gómez"></label>
+        </div>
+        <label>Rol<select name="rol"><option value="vendedor">Vendedor (cotizaciones y catálogo)</option><option value="admin">Administrador (todo)</option></select></label>
+        <button class="btn pri" type="submit">Crear usuario</button>
+      </form>
+    </details>
   </section>
 
   <section class="card">
@@ -190,6 +246,37 @@
       <a class="btn" href="/api/export.json" download>Descargar JSON (completo)</a>
       <a class="btn" href="/api/export.csv" download>Descargar CSV (Excel)</a>
     </div>
+  </section>
+  </div>
+
+  <section class="card" data-rol="superadmin">
+    <h2>Empresas</h2>
+    <p class="nota">Administración de la plataforma. Los datos de cada empresa solo los ven sus usuarios.</p>
+    <div id="listaEmpresas"></div>
+    <details>
+      <summary>Crear empresa</summary>
+      <form id="fEmpresa">
+        <div class="row">
+          <label>Nombre<input name="nombre" required minlength="2" maxlength="150" placeholder="Vidrios del Sur"></label>
+          <label>Identificador <small>(slug)</small><input name="slug" required maxlength="60" placeholder="vidrios-sur" autocapitalize="none"></label>
+        </div>
+        <p class="nota">Primer administrador de la empresa:</p>
+        <div class="row">
+          <label>Usuario<input name="admin_usuario" required minlength="3" maxlength="60" autocapitalize="none"></label>
+          <label>Nombre<input name="admin_nombre" required maxlength="120"></label>
+        </div>
+        <button class="btn pri" type="submit">Crear empresa</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Apariencia</h2>
+    <label>Tema<select id="tema">
+      <option value="">Automático (según el celular)</option>
+      <option value="light">Claro</option>
+      <option value="dark">Oscuro</option>
+    </select></label>
   </section>
 
   <section class="card">
@@ -213,6 +300,14 @@
   <button class="btn wide" id="descargar" type="button">Descargar PDF</button>
   <p class="nota" id="shAyuda">En el celular se abre el menú de compartir: elija WhatsApp y el contacto.</p>
   <button class="btn wide" id="cerrar" type="button">Cerrar</button>
+</div></div>
+<div class="sheet" id="hojaClave"><div class="card" role="dialog" aria-modal="true" aria-labelledby="hcT">
+  <h2 id="hcT">Contraseña temporal</h2>
+  <p id="hcP"></p>
+  <p class="clave" id="hcClave"></p>
+  <p class="nota">Se muestra UNA sola vez. Entréguela a la persona: al entrar, la app le pedirá cambiarla.</p>
+  <button class="btn pri wide" id="hcCopiar" type="button">Copiar contraseña</button>
+  <button class="btn wide" id="hcCerrar" type="button">Ya la copié, cerrar</button>
 </div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>

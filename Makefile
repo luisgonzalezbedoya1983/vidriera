@@ -7,7 +7,8 @@ JSC         := /System/Library/Frameworks/JavaScriptCore.framework/Versions/Curr
 PORT        ?= 8000
 
 .DEFAULT_GOAL := help
-.PHONY: help install lock dev test cov lint format typecheck check migrate revision hooks iconos pdf
+.PHONY: help install lock dev test cov lint format typecheck check migrate revision hooks iconos pdf \
+	cli listar crear-empresa crear-usuario restablecer-password
 
 help: ## Muestra esta ayuda
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-10s %s\n", $$1, $$2}'
@@ -62,6 +63,26 @@ hooks: ## Instala los ganchos de pre-commit
 iconos: ## Regenera los íconos de la PWA desde public/img/logo.png (Pillow)
 	$(PY) scripts/generar_iconos.py
 
-pdf: ## Genera un PDF sin navegador (macOS): make pdf doc=documento.json out=salida.pdf
+pdf: ## PDF sin navegador (macOS): make pdf doc=documento.json out=salida.pdf [logo=... firma=...]
 	@test -n "$(doc)" -a -n "$(out)" || (echo 'Use: make pdf doc=documento.json out=salida.pdf' && exit 1)
-	$(JSC) -m scripts/pdf/generar.mjs -- "$(doc)" "$(out)"
+	$(JSC) -m scripts/pdf/generar.mjs -- "$(doc)" "$(out)" $(if $(logo),"$(logo)") $(if $(firma),"$(firma)")
+
+# ---------------------------------------------------------------- operación (CLI) en local
+cli: .env ## CLI de operación: make cli args="listar"
+	$(PY) -m app.cli $(args)
+
+listar: .env ## Lista empresas y usuarios
+	$(PY) -m app.cli listar
+
+crear-empresa: .env ## make crear-empresa nombre="Pruebas Luis" slug=pruebas
+	@test -n "$(nombre)" -a -n "$(slug)" || (echo 'Use: make crear-empresa nombre="..." slug=...' && exit 1)
+	$(PY) -m app.cli crear-empresa --nombre "$(nombre)" --slug "$(slug)"
+
+crear-usuario: .env ## make crear-usuario empresa=pruebas usuario=luis nombre="Luis" rol=superadmin
+	@test -n "$(empresa)" -a -n "$(usuario)" -a -n "$(nombre)" -a -n "$(rol)" || \
+		(echo 'Use: make crear-usuario empresa=slug usuario=... nombre="..." rol=admin|vendedor|superadmin' && exit 1)
+	$(PY) -m app.cli crear-usuario --empresa "$(empresa)" --usuario "$(usuario)" --nombre "$(nombre)" --rol "$(rol)"
+
+restablecer-password: .env ## make restablecer-password usuario=mauricio
+	@test -n "$(usuario)" || (echo 'Use: make restablecer-password usuario=...' && exit 1)
+	$(PY) -m app.cli restablecer-password --usuario "$(usuario)"

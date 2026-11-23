@@ -8,7 +8,8 @@ from datetime import date
 import pytest
 
 from app.core.limitador import LimitadorIntentos
-from app.core.seguridad import GestorSesiones, password_correcta
+from app.core.passwords import Contrasenas, password_temporal
+from app.core.seguridad import DatosSesion, GestorSesiones
 from app.modules.catalogo.service import clave_de
 from app.modules.configuracion.schemas import ConfiguracionNegocio, TextosPdf
 from app.modules.configuracion.service import _solo_campos_conocidos
@@ -91,15 +92,29 @@ def test_configuracion_tolera_campos_viejos() -> None:
     assert cfg.textos.senor == "SR."
 
 
-def test_password_y_sesiones() -> None:
-    assert password_correcta("abc", "abc")
-    assert not password_correcta("abc", "abcd")
-    g = GestorSesiones("s" * 40, "clave", 60)
-    token = g.crear()
-    assert g.es_valida(token)
-    assert not g.es_valida(token + "x")
-    assert not g.es_valida(None)
-    assert not GestorSesiones("s" * 40, "otra", 60).es_valida(token)
+def test_contrasenas_argon2() -> None:
+    c = Contrasenas(1, 64, 1)
+    h = c.hash("una clave larga")
+    assert h.startswith("$argon2id$")
+    assert c.verificar(h, "una clave larga")
+    assert not c.verificar(h, "otra")
+    assert not c.verificar(None, "una clave larga")  # usuario inexistente: hash ficticio
+    assert not c.verificar("no-es-un-hash", "x")
+    assert Contrasenas(2, 64, 1).necesita_rehash(h)
+    temporal = password_temporal()
+    assert len(temporal) == 19
+    assert temporal.count("-") == 3
+    assert password_temporal() != temporal
+
+
+def test_sesiones_firmadas() -> None:
+    g = GestorSesiones("s" * 40, 60)
+    token = g.crear(7, 3)
+    assert g.leer(token) == DatosSesion(7, 3)
+    assert g.leer(token + "x") is None
+    assert g.leer(None) is None
+    assert g.leer("x" * 600) is None
+    assert GestorSesiones("t" * 40, 60).leer(token) is None  # otra llave
 
 
 def test_limitador() -> None:

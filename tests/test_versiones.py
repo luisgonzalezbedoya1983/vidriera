@@ -60,7 +60,7 @@ def test_version_reproduce_el_mismo_pdf_aunque_cambie_la_configuracion(cliente: 
     assert nueva["plantilla"] == "profesional"
     assert nueva["textos"]["cargo"] == "GERENTE"
     assert nueva["textos"]["total"] == "GRAN TOTAL"
-    assert nueva["firma"] is False
+    assert nueva["firma"] is None  # firma desactivada en la configuración
 
 
 def test_no_hay_rutas_para_modificar_versiones(cliente: TestClient) -> None:

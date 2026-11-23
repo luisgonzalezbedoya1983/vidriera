@@ -11,8 +11,10 @@ FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
+    PYTHONPATH="/app" \
     DATABASE_URL="sqlite:////data/cotizaciones.db"
 
+# PYTHONPATH=/app permite `fly ssh console -C "python -m app.cli listar"` desde cualquier carpeta.
 # Usuario sin privilegios. El volumen de Fly se monta como root: el script de arranque
 # le da /data al usuario `app` y baja privilegios antes de iniciar uvicorn.
 RUN groupadd --system --gid 1000 app \

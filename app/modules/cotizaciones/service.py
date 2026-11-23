@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.errores import Conflicto, NoEncontrado
+from app.modules.auth.contexto import ContextoActual
 from app.modules.catalogo.schemas import UsoProducto
 from app.modules.catalogo.service import CatalogoServicio, clave_de
 from app.modules.configuracion.service import ConfiguracionServicio
-from app.modules.cotizaciones.documento import resolver_documento
+from app.modules.cotizaciones.documento import referencia_archivo, resolver_documento
 from app.modules.cotizaciones.models import Cotizacion, CotizacionItem, CotizacionTotal, CotizacionVersion
 from app.modules.cotizaciones.repository import CotizacionesRepositorio
 from app.modules.cotizaciones.schemas import (
@@ -22,6 +23,7 @@ from app.modules.cotizaciones.schemas import (
     VersionDetalle,
     VersionResumen,
 )
+from app.modules.empresas.service import ArchivosServicio
 from app.shared.fechas import ahora_utc, fecha_corta, hoy_colombia
 from app.shared.paginacion import Pagina
 from app.shared.secuencias import siguiente_valor
@@ -44,11 +46,22 @@ def texto_busqueda(cot: Cotizacion) -> str:
 
 
 class CotizacionesServicio:
-    def __init__(self, db: Session, catalogo: CatalogoServicio, configuracion: ConfiguracionServicio) -> None:
+    """Cotizaciones de la empresa del contexto. Todo lo que lee y escribe queda dentro de esa empresa."""
+
+    def __init__(
+        self,
+        db: Session,
+        ctx: ContextoActual,
+        catalogo: CatalogoServicio,
+        configuracion: ConfiguracionServicio,
+        archivos: ArchivosServicio,
+    ) -> None:
         self.db = db
-        self.repo = CotizacionesRepositorio(db)
+        self.empresa_id = ctx.empresa_id
+        self.repo = CotizacionesRepositorio(db, ctx.empresa_id)
         self.catalogo = catalogo
         self.configuracion = configuracion
+        self.archivos = archivos
 
     # ------------------------------------------------------------ consultas
     def _obtener(self, cotizacion_id: int) -> Cotizacion:
@@ -99,11 +112,13 @@ class CotizacionesServicio:
         cot.dias_validez = datos.dias_validez
         cot.textos = dict(datos.textos)
         cot.items = [
-            CotizacionItem(orden=i, detalle=it.detalle, cantidad=it.cantidad, valor=it.valor)
+            CotizacionItem(
+                empresa_id=self.empresa_id, orden=i, detalle=it.detalle, cantidad=it.cantidad, valor=it.valor
+            )
             for i, it in enumerate(datos.items)
         ]
         cot.totales_extra = [
-            CotizacionTotal(orden=i, etiqueta=t.etiqueta, valor=t.valor)
+            CotizacionTotal(empresa_id=self.empresa_id, orden=i, etiqueta=t.etiqueta, valor=t.valor)
             for i, t in enumerate(datos.totales_extra)
         ]
         cot.actualizada = ahora
@@ -116,7 +131,7 @@ class CotizacionesServicio:
 
     def crear(self, datos: CotizacionEntrada) -> CotizacionSalida:
         ahora = ahora_utc()
-        cot = Cotizacion(numero=siguiente_valor(self.db, SECUENCIA), creada=ahora, envios=0)
+        cot = Cotizacion(numero=siguiente_valor(self.db, self.empresa_id, SECUENCIA), creada=ahora, envios=0)
         self._aplicar(cot, datos, ahora)
         self.repo.agregar(cot)
         self._aprender(datos, set(), ahora)
@@ -152,12 +167,21 @@ class CotizacionesServicio:
         numero = self.repo.registrar_envio(cotizacion_id, ahora)
         if numero is None:
             raise NoEncontrado(MSG_NO_EXISTE)
-        cot = self.db.get(Cotizacion, cotizacion_id, populate_existing=True)
+        cot = self.repo.recargar(cotizacion_id)
         if cot is None:  # pragma: no cover - acabamos de actualizarla en la misma transacción
             raise NoEncontrado(MSG_NO_EXISTE)
         salida = CotizacionSalida.model_validate(cot)
+        cfg = self.configuracion.obtener()
+        logo = self.archivos.vigente("logo")
+        firma = self.archivos.vigente("firma") if cfg.firma else None
         documento = resolver_documento(
-            salida, self.configuracion.obtener(), numero_version=numero, generada_en=ahora, hoy=hoy_colombia()
+            salida,
+            cfg,
+            numero_version=numero,
+            generada_en=ahora,
+            hoy=hoy_colombia(),
+            logo=referencia_archivo(logo),
+            firma=referencia_archivo(firma),
         )
         version = CotizacionVersion(
             cotizacion_id=cot.id,

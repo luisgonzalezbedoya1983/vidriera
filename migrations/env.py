@@ -13,6 +13,7 @@ from alembic import context
 from sqlalchemy.engine import Connection
 
 from app.core.db import crear_engine
+from app.core.migraciones import con_conexion_para_migrar
 from app.modelos import metadata
 
 config = context.config
@@ -48,12 +49,25 @@ def correr_online() -> None:
         fileConfig(config.config_file_name)
     engine = crear_engine(_url_desde_entorno())
     try:
-        with engine.begin() as nueva:
-            _ejecutar(nueva)
+        con_conexion_para_migrar(engine, _ejecutar)
     finally:
         engine.dispose()
 
 
+def correr_offline() -> None:
+    """`alembic upgrade head --sql`: solo genera el SQL (sirve para revisar que es válido en PostgreSQL).
+    Los pasos que necesitan leer datos (mover configuración, cargar el logo y la firma) se omiten."""
+    context.configure(
+        url=_url_desde_entorno(),
+        target_metadata=target_metadata,
+        literal_binds=True,
+        compare_type=True,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
 if context.is_offline_mode():
-    raise SystemExit("Use migraciones en línea (no se soporta el modo --sql).")
-correr_online()
+    correr_offline()
+else:
+    correr_online()

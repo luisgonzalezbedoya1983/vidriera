@@ -51,7 +51,7 @@ def _hora_local(momento: datetime) -> str:
 
 def fila_csv(c: CotizacionSalida) -> list[Any]:
     items = " | ".join(
-        f"{n}) {' / '.join(i.detalle.split())}"
+        f"{n}) {' / '.join(linea.strip() for linea in i.detalle.splitlines() if linea.strip())}"
         + (f" — {formatear_pesos(i.valor)}" if i.valor is not None else "")
         for n, i in enumerate(c.items, start=1)
         if i.detalle.strip() or i.valor is not None
@@ -85,7 +85,10 @@ class ExportacionServicio:
         cotizaciones: CotizacionesServicio,
         configuracion: ConfiguracionServicio,
         catalogo: CatalogoServicio,
+        *,
+        empresa: str,
     ) -> None:
+        self.empresa = empresa
         self.cotizaciones = cotizaciones
         self.configuracion = configuracion
         self.catalogo = catalogo
@@ -94,6 +97,7 @@ class ExportacionServicio:
         return {
             "formato": FORMATO_RESPALDO,
             "exportado_en": ahora_utc().isoformat(),
+            "empresa": self.empresa,
             "configuracion": self.configuracion.obtener().model_dump(mode="json"),
             "cotizaciones": self.cotizaciones.exportar(),
             "catalogo": self.catalogo.exportar(),

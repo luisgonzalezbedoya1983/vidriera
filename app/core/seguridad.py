@@ -1,46 +1,46 @@
-"""Contraseña única del negocio y cookie de sesión firmada."""
+"""Cookie de sesión firmada: lleva el id del usuario y su `sesion_version`.
+
+Cambiar o restablecer la contraseña, o desactivar al usuario, sube `sesion_version` y deja
+inválidas sus cookies anteriores. Desactivar la empresa también las invalida (se revisa en cada petición).
+"""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
+from dataclasses import dataclass
 
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 NOMBRE_COOKIE = "sesion"
 
 
-def password_correcta(dada: str, esperada: str) -> bool:
-    """Compara en tiempo constante (también cuando las longitudes difieren)."""
-    a = hashlib.sha256(dada.encode("utf-8")).digest()
-    b = hashlib.sha256(esperada.encode("utf-8")).digest()
-    return hmac.compare_digest(a, b)
+@dataclass(frozen=True)
+class DatosSesion:
+    usuario_id: int
+    sesion_version: int
 
 
 class GestorSesiones:
-    """Emite y valida tokens de sesión.
-
-    El token lleva una huella de la contraseña actual: al cambiar `APP_PASSWORD`
-    todas las sesiones abiertas dejan de ser válidas.
-    """
-
-    def __init__(self, secreto: str, password: str, max_age_segundos: int) -> None:
+    def __init__(self, secreto: str, max_age_segundos: int) -> None:
         self._max_age = max_age_segundos
-        self._serializador = URLSafeTimedSerializer(secreto, salt="aluvidrios.sesion.v1")
-        self._huella = hmac.new(secreto.encode(), b"pw:" + password.encode(), hashlib.sha256).hexdigest()[:24]
+        self._serializador = URLSafeTimedSerializer(secreto, salt="aluvidrios.sesion.v2")
 
     @property
     def max_age(self) -> int:
         return self._max_age
 
-    def crear(self) -> str:
-        return self._serializador.dumps({"v": 1, "h": self._huella})
+    def crear(self, usuario_id: int, sesion_version: int) -> str:
+        return self._serializador.dumps({"u": usuario_id, "s": sesion_version})
 
-    def es_valida(self, token: str | None) -> bool:
+    def leer(self, token: str | None) -> DatosSesion | None:
         if not token or len(token) > 512:
-            return False
+            return None
         try:
             datos = self._serializador.loads(token, max_age=self._max_age)
         except BadSignature:  # incluye SignatureExpired
-            return False
-        return isinstance(datos, dict) and hmac.compare_digest(str(datos.get("h", "")), self._huella)
+            return None
+        if not isinstance(datos, dict):
+            return None
+        u, s = datos.get("u"), datos.get("s")
+        if not isinstance(u, int) or not isinstance(s, int) or isinstance(u, bool) or isinstance(s, bool):
+            return None
+        return DatosSesion(u, s)

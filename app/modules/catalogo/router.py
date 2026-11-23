@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.dependencias import DbSesion
+from app.modules.auth.contexto import Contexto, solo_admin
 from app.modules.catalogo.schemas import ProductoEntrada, ProductoSalida
 from app.modules.catalogo.service import CatalogoServicio
 from app.shared.paginacion import Pagina
@@ -12,8 +13,8 @@ from app.shared.paginacion import Pagina
 router = APIRouter(prefix="/catalogo", tags=["catálogo"])
 
 
-def servicio(db: DbSesion) -> CatalogoServicio:
-    return CatalogoServicio(db)
+def servicio(db: DbSesion, ctx: Contexto) -> CatalogoServicio:
+    return CatalogoServicio(db, ctx.empresa_id)
 
 
 Servicio = Annotated[CatalogoServicio, Depends(servicio)]
@@ -43,6 +44,6 @@ def actualizar(producto_id: int, datos: ProductoEntrada, srv: Servicio) -> Produ
     return srv.actualizar(producto_id, datos)
 
 
-@router.delete("/{producto_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{producto_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(solo_admin)])
 def eliminar(producto_id: int, srv: Servicio) -> None:
     srv.eliminar(producto_id)

@@ -9,6 +9,7 @@ const LS = {
 export { LS };
 
 export const estado = {
+  sesion: null,       // GET /api/sesion: usuario, empresa, debe_cambiar_password
   cfg: null,          // configuración del negocio (GET /api/config)
   esquema: [],        // textos editables del PDF (GET /api/config/esquema)
   q: null,            // cotización abierta
@@ -53,6 +54,23 @@ export function paraEnviar(q) {
   };
 }
 
-export function guardarBorrador() { LS.set('av_borrador', { q: estado.q, dirty: estado.dirty }); }
-export function leerBorrador() { return LS.get('av_borrador', null); }
-export function descartarBorrador() { LS.del('av_borrador'); }
+// El borrador es por usuario y empresa: en un celular compartido no se mezclan.
+const LEGADO = 'av_borrador'; // clave de la versión 0.1 (una sola contraseña)
+function claveBorrador() {
+  const s = estado.sesion;
+  return s && s.usuario ? `av_borrador:${s.usuario.id}:${s.empresa.id}` : null;
+}
+export function guardarBorrador() { const k = claveBorrador(); if (k) LS.set(k, { q: estado.q, dirty: estado.dirty }); }
+export function leerBorrador() {
+  const k = claveBorrador();
+  if (!k) return null;
+  const propio = LS.get(k, null);
+  if (propio) return propio;
+  // Borrador de la versión anterior: lo adopta el primer usuario de Aluvidrios que entre en este equipo.
+  const viejo = LS.get(LEGADO, null);
+  if (viejo && estado.sesion.empresa.slug === 'aluvidrios') { LS.del(LEGADO); LS.set(k, viejo); return viejo; }
+  return null;
+}
+export function descartarBorrador() { const k = claveBorrador(); if (k) LS.del(k); }
+export const esAdmin = () => !!estado.sesion && ['admin', 'superadmin'].includes(estado.sesion.usuario.rol);
+export const esSuperadmin = () => !!estado.sesion && estado.sesion.usuario.rol === 'superadmin';
