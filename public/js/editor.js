@@ -7,7 +7,7 @@ import { PLANTILLAS } from './pdf/index.js';
 import { conectarSugerencias } from './sugerencias.js';
 import { $, $$, arm, h, toast } from './ui.js';
 
-const pistas = new WeakMap(); // ítem -> último valor sugerido por el catálogo (no se guarda)
+const pistas = new WeakMap(); // ítem -> { valor, etiqueta } sugerido por el catálogo (no se guarda)
 let quitado = null;           // para "Deshacer" al quitar un ítem
 let alGuardar = () => {};
 
@@ -63,8 +63,8 @@ function pintarItems() {
       h('label', {}, 'Cantidad / medidas ', h('small', {}, 'una por línea'), h('textarea', { dataset: { f: 'cantidad' }, rows: 4, maxlength: 3000, placeholder: '2.90x3.40=1', value: it.cantidad })),
       h('button', { class: 'link', type: 'button', dataset: { a: 'm2' } }, 'Sumar m² de estas medidas'),
       h('label', {}, 'Valor del ítem', h('input', { dataset: { f: 'valor' }, inputmode: 'numeric', autocomplete: 'off', placeholder: '0', value: miles(it.valor) })),
-      pista !== undefined && pista !== null && pista !== it.valor
-        ? h('div', { class: 'pista' }, `Último valor: ${money(pista)}`, h('button', { class: 'btn sm', type: 'button', dataset: { a: 'pista' } }, 'Usar este valor'))
+      pista && pista.valor !== it.valor
+        ? h('div', { class: 'pista' }, `${pista.etiqueta}: ${money(pista.valor)}`, h('button', { class: 'btn sm', type: 'button', dataset: { a: 'pista' } }, 'Usar este valor'))
         : null,
     );
   }));
@@ -231,7 +231,7 @@ export function iniciarEditor({ onGuardar }) {
       if (!r.n) { toast('No encontré medidas tipo 2.90x3.40'); return; }
       it[i].cantidad = it[i].cantidad.replace(/\s+$/, '') + '\n' + r.s.toFixed(2) + ' m²';
       toast(`Suma: ${r.s.toFixed(2)} m² (${r.n} medidas). Revise si alguna está en cm.`, 4000);
-    } else if (a === 'pista') { it[i].valor = pistas.get(it[i]); pistas.delete(it[i]); }
+    } else if (a === 'pista') { const p = pistas.get(it[i]); if (p) it[i].valor = p.valor; pistas.delete(it[i]); }
     else return;
     pintarItems(); tocar();
   });
@@ -239,7 +239,10 @@ export function iniciarEditor({ onGuardar }) {
   conectarSugerencias($('#items'), (textarea, producto) => {
     const it = q().items[+textarea.closest('.item').dataset.i];
     it.detalle = producto.texto;
-    if (producto.ultimo_valor !== null) pistas.set(it, producto.ultimo_valor); else pistas.delete(it);
+    // Pista (no se rellena sola): primero el precio base; si no hay, el último valor cotizado.
+    if (producto.precio_base !== null) pistas.set(it, { valor: producto.precio_base, etiqueta: 'Precio base' });
+    else if (producto.ultimo_valor !== null) pistas.set(it, { valor: producto.ultimo_valor, etiqueta: 'Último valor' });
+    else pistas.delete(it);
     pintarItems(); tocar();
     const nuevo = $(`#${textarea.id}`); if (nuevo) { nuevo.focus(); nuevo.setSelectionRange(nuevo.value.length, nuevo.value.length); }
   });

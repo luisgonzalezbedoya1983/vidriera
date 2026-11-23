@@ -30,7 +30,9 @@ function fila(p) {
   const meta = [
     p.veces_usado ? `Usado ${p.veces_usado} ${p.veces_usado === 1 ? 'vez' : 'veces'}` : 'Sin usar',
     p.ultimo_uso ? 'último uso ' + fFecha(p.ultimo_uso.slice(0, 10)) : '',
+    p.precio_base !== null ? 'precio base ' + money(p.precio_base) : '',
     p.ultimo_valor !== null ? 'último valor ' + money(p.ultimo_valor) : '',
+    p.origen === 'lectura' ? 'leído de una foto' : '',
   ].filter(Boolean).join(' · ');
   return h('div', { class: 'q', dataset: { id: p.id } },
     h('div', {}, h('div', { class: 'txt' }, p.favorito ? '★ ' : '', p.texto, p.oculto ? h('span', { class: 'etq' }, 'oculto') : null),
@@ -46,14 +48,14 @@ function fila(p) {
 function formulario(p) {
   return h('form', { class: 'q', dataset: { id: p.id } },
     h('label', { class: 'txt' }, 'Descripción', h('textarea', { name: 'texto', rows: 4, maxlength: 2000, required: true, value: p.texto })),
-    h('label', {}, 'Último valor', h('input', { name: 'valor', inputmode: 'numeric', value: miles(p.ultimo_valor) })),
+    h('label', {}, 'Precio base', h('input', { name: 'valor', inputmode: 'numeric', value: miles(p.precio_base) })),
     h('div', { class: 'a' },
       h('button', { class: 'btn sm pri', type: 'submit' }, 'Guardar'),
       h('button', { class: 'btn sm', type: 'button', dataset: { a: 'cancel' } }, 'Cancelar')));
 }
 
 async function actualizar(p, cambios) {
-  const cuerpo = { texto: p.texto, ultimo_valor: p.ultimo_valor, favorito: p.favorito, oculto: p.oculto, ...cambios };
+  const cuerpo = { texto: p.texto, ultimo_valor: p.ultimo_valor, precio_base: p.precio_base, favorito: p.favorito, oculto: p.oculto, ...cambios };
   await api('PUT', `/api/catalogo/${p.id}`, cuerpo);
 }
 
@@ -81,14 +83,14 @@ export function iniciarCatalogo() {
     e.preventDefault();
     const f = e.target, p = productos.find(x => x.id === +f.dataset.id);
     try {
-      await actualizar(p, { texto: f.texto.value.trim(), ultimo_valor: leerPesos(f.valor.value) });
+      await actualizar(p, { texto: f.texto.value.trim(), precio_base: leerPesos(f.valor.value) });
       editando = null; toast('Producto actualizado'); cargarCatalogo();
     } catch (err) { toast(err instanceof ErrorApi ? err.message : 'No se pudo guardar', 4500); }
   });
   $('#fProd').addEventListener('submit', async e => {
     e.preventDefault();
     try {
-      await api('POST', '/api/catalogo', { texto: $('#prodTexto').value.trim(), ultimo_valor: leerPesos($('#prodValor').value) });
+      await api('POST', '/api/catalogo', { texto: $('#prodTexto').value.trim(), precio_base: leerPesos($('#prodValor').value) });
       $('#prodTexto').value = ''; $('#prodValor').value = '';
       toast('Producto agregado'); cargarCatalogo();
     } catch (err) { toast(err instanceof ErrorApi ? err.message : 'No se pudo agregar', 4500); }

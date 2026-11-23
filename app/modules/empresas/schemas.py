@@ -22,6 +22,8 @@ class EmpresaEntrada(EsquemaEntrada):
     nombre: str = Field(min_length=2, max_length=150)
     slug: str = Field(min_length=1, max_length=60)
     activa: bool = True
+    # Si se envía: límite mensual de lecturas de fotos (null = el valor por defecto de la plataforma).
+    lecturas_limite_mensual: int | None = Field(default=None, ge=0, le=10_000)
 
     @field_validator("slug")
     @classmethod
@@ -45,6 +47,7 @@ class EmpresaSalida(EsquemaSalida):
     nombre: str
     slug: str
     activa: bool
+    lecturas_limite_mensual: int | None
     creada_en: datetime
 
 

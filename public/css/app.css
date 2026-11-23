@@ -158,3 +158,21 @@ details[open] summary { margin-bottom: 10px; }
 .clave { font: 700 22px/1.3 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; text-align: center; color: var(--ink) !important; background: var(--pri2); border-radius: 10px; padding: 12px 8px; user-select: all; overflow-wrap: anywhere; }
 .inactivo { opacity: .6; }
 @media (max-width: 400px) { .archivos { grid-template-columns: minmax(0, 1fr); } }
+
+/* Lectura desde foto o PDF */
+.hoja-alta { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
+.espacio-arriba { margin-top: 10px; }
+.cupo { margin: 0 0 10px; }
+label.btn { margin-bottom: 0; }
+label.btn.pri { color: #fff; }
+.progreso { font-size: 17px; font-weight: 600; color: var(--ink) !important; }
+.progreso::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 3px solid var(--line); border-top-color: var(--pri); border-radius: 50%; animation: girar 1s linear infinite; vertical-align: -2px; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .progreso::before { animation: none; } }
+.lec-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+.lec-item.baja { border-color: var(--acc); box-shadow: inset 4px 0 0 var(--acc); }
+.lec-item .chk { margin-top: 0; }
+.lec-aviso { font-size: 13px; color: var(--acc); margin: -4px 0 8px; }
+.lec-existe { font-size: 13px; color: var(--mute); margin: -4px 0 8px; }
+.limite { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.limite input { width: 7.5em; margin: 0; min-height: 36px; padding: 6px 8px; }

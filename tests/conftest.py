@@ -31,6 +31,7 @@ def crear_settings(tmp_path: Path, **extra: Any) -> Settings:
         "argon2_tiempo": 1,
         "argon2_memoria_kib": 64,
         "argon2_paralelismo": 1,
+        "lectura_extractor": "falso",  # nunca se llama a la API real en las pruebas
     }
     valores.update(extra)
     return Settings(_env_file=None, **valores)

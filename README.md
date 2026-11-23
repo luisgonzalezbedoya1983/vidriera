@@ -39,6 +39,9 @@ con git en [`CONTRIBUTING.md`](CONTRIBUTING.md).
   consecutivo, logo y firma, totalmente aislados. Roles: superadministrador (plataforma), administrador
   (todo en su empresa) y vendedor (cotizaciones y catálogo).
 - Usuarios con contraseña propia (argon2id), contraseña temporal que se cambia al primer ingreso.
+- **Leer cotizaciones desde una foto o un PDF** (impresas o a mano, propias o de la competencia): la app
+  lee los ítems con Claude, separa detalle y medidas, y permite revisarlos y llevarlos al catálogo con un
+  **precio base** o abrir con ellos una cotización nueva. La imagen no se guarda.
 
 ## Desarrollo local
 
@@ -204,6 +207,27 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
 
 La máquina se apaga sola cuando no hay tráfico (`auto_stop_machines = "stop"`) y arranca con la
 primera visita (tarda unos segundos).
+
+## Lectura de fotos (Claude)
+
+La lectura usa la API de Anthropic desde el servidor (la CSP del navegador no cambia). Configuración:
+
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | (vacía) | Sin clave la función aparece deshabilitada ("La lectura de fotos no está configurada") y `POST /api/lecturas` responde 503 `lectura_no_configurada` |
+| `LECTURA_MODELO` | `claude-haiku-5-5` | Modelo. `claude-sonnet-5-5` u `claude-opus-5-5` activan además el fallback del servidor ante rechazos |
+| `LECTURA_EFFORT` | `low` | Esfuerzo (`low`…`max`); más alto = más tokens |
+| `LECTURA_LIMITE_MENSUAL_DEFECTO` | `10` | Lecturas al mes por empresa (el superadmin lo cambia por empresa en Ajustes → Empresas) |
+| `LECTURA_MAX_LADO` | `1568` | Lado largo máximo (px) al que el navegador reduce la foto |
+| `LECTURA_EXTRACTOR` | `auto` | `falso` = lector de prueba sin red (desarrollo) |
+
+En Fly.io: `fly secrets set ANTHROPIC_API_KEY=sk-ant-...` (y, si quiere cambiarlos,
+`fly secrets set LECTURA_MODELO=... LECTURA_LIMITE_MENSUAL_DEFECTO=...`). Para probar UNA lectura real desde
+la terminal (gasta tokens): `ANTHROPIC_API_KEY=... .venv/bin/python scripts/probar_lectura.py foto.jpg`.
+
+Límites: archivo de 8 MB como máximo (JPEG, PNG, WEBP o PDF de hasta 10 páginas, validados por su
+contenido), N lecturas al mes por empresa (cuentan también las que fallan después de llamar a la API; las
+rechazadas por tamaño o tipo no). La foto o el PDF se procesan en memoria y se descartan; ver ADR-022.
 
 ## Actualizar producción a 0.2.0 (usuarios y empresas)
 

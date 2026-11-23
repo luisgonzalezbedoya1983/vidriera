@@ -37,7 +37,7 @@ def test_aprende_al_guardar_sin_guardar_medidas(cliente: TestClient) -> None:
     assert p["texto"] == DETALLE
     assert p["veces_usado"] == 1
     assert p["ultimo_valor"] == 1_700_000
-    assert p["origen"] == "aprendido"
+    assert p["origen"] == "cotizacion"
     assert p["ultimo_uso"] is not None
     assert "1.20x1.50" not in str(cliente.get("/api/catalogo", params={"limit": 100}).json())
 

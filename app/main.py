@@ -23,6 +23,7 @@ from app.core.migraciones import aplicar_migraciones
 from app.core.passwords import Contrasenas
 from app.core.seguridad import GestorSesiones
 from app.core.version import version_app
+from app.modules.lecturas.extractores import crear_extractor
 
 log = logging.getLogger(__name__)
 
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.limitador_login = LimitadorIntentos(
         settings.login_max_intentos, settings.login_ventana_segundos
     )
+    app.state.extractor = crear_extractor(settings)
     app.state.limitador_login_usuario = LimitadorIntentos(
         settings.login_max_intentos_usuario, settings.login_ventana_usuario_segundos
     )
@@ -75,7 +77,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         LimiteCuerpo,
         maximo=settings.max_body_bytes,
-        excepciones={"/api/empresa/logo": archivos, "/api/empresa/firma": archivos},
+        excepciones={
+            "/api/empresa/logo": archivos,
+            "/api/empresa/firma": archivos,
+            "/api/lecturas": settings.lectura_max_bytes + 64 * 1024,  # multipart: archivo + encabezados
+        },
     )
     app.add_middleware(CabecerasSeguridad, hsts=settings.cookie_secure)
 

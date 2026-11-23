@@ -76,7 +76,7 @@
   </section>
 
   <section class="card">
-    <h2>Detalle del servicio</h2>
+    <h2>Detalle del servicio <button class="btn sm" type="button" data-leer>📷 Desde foto</button></h2>
     <div id="items"></div>
     <button class="btn wide" id="add" type="button">+ Agregar ítem</button>
   </section>
@@ -129,11 +129,13 @@
   <section class="card">
     <h2>Catálogo de productos</h2>
     <p class="nota">Se llena solo con el detalle de los ítems que guarda (nunca con las medidas). Aparece como sugerencia al escribir el detalle.</p>
+    <button class="btn wide espacio" type="button" data-leer>📷 Leer cotización desde foto</button>
+    <p class="nota cupo" data-cupo></p>
     <details>
       <summary>Agregar un producto a mano</summary>
       <form id="fProd">
         <label>Descripción<textarea id="prodTexto" rows="3" maxlength="2000" required></textarea></label>
-        <label>Valor de referencia <small>(opcional)</small><input id="prodValor" inputmode="numeric" autocomplete="off"></label>
+        <label>Precio base <small>(opcional)</small><input id="prodValor" inputmode="numeric" autocomplete="off"></label>
         <button class="btn pri" type="submit">Agregar al catálogo</button>
       </form>
     </details>
@@ -308,6 +310,30 @@
   <p class="nota">Se muestra UNA sola vez. Entréguela a la persona: al entrar, la app le pedirá cambiarla.</p>
   <button class="btn pri wide" id="hcCopiar" type="button">Copiar contraseña</button>
   <button class="btn wide" id="hcCerrar" type="button">Ya la copié, cerrar</button>
+</div></div>
+<!-- ============================================================ lectura desde foto o PDF -->
+<div class="sheet" id="hojaLectura"><div class="card hoja-alta" role="dialog" aria-modal="true" aria-labelledby="leT">
+  <h2 id="leT">Leer cotización desde foto <button class="btn sm" id="leCerrar" type="button">Cerrar</button></h2>
+  <div id="leElegir">
+    <p class="nota">Tome una foto de una cotización (impresa o a mano) o elija una imagen o un PDF. Los ítems leídos se pueden revisar antes de guardarlos.</p>
+    <label class="btn pri wide">📷 Tomar foto<input type="file" id="leCamara" accept="image/*" capture="environment" hidden></label>
+    <label class="btn wide espacio-arriba">Elegir imagen o PDF<input type="file" id="leArchivo" accept="image/*,application/pdf" hidden></label>
+    <p class="nota cupo" data-cupo></p>
+    <p class="nota">La imagen se envía a un servicio externo (Anthropic) para leerla y no se guarda: solo queda lo leído.</p>
+  </div>
+  <div id="leProgreso" hidden>
+    <p class="progreso" id="leMensaje" role="status" aria-live="polite">Subiendo…</p>
+    <p class="nota">Puede tardar entre 10 segundos y un minuto.</p>
+  </div>
+  <div id="leRevision" hidden>
+    <p class="nota" id="leEncabezado"></p>
+    <div id="leAdvertencias"></div>
+    <div id="leItems"></div>
+    <div id="leTotales"></div>
+    <button class="btn pri wide" id="leCatalogo" type="button">Agregar seleccionados al catálogo</button>
+    <button class="btn wide espacio-arriba" id="leCotizacion" type="button">Crear cotización con estos ítems</button>
+    <button class="btn wide espacio-arriba" id="leOtra" type="button">Leer otra</button>
+  </div>
 </div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>

@@ -83,9 +83,10 @@ class EmpresasServicio:
             raise Conflicto("No puede desactivar su propia empresa.")
         e.nombre = datos.nombre
         e.slug = datos.slug
-        e.activa = (
-            datos.activa
-        )  # desactivar invalida las sesiones de sus usuarios (se revisa en cada petición)
+        # Desactivar invalida las sesiones de sus usuarios (se revisa en cada petición).
+        e.activa = datos.activa
+        if "lecturas_limite_mensual" in datos.model_fields_set:
+            e.lecturas_limite_mensual = datos.lecturas_limite_mensual
         try:
             self.db.commit()
         except IntegrityError as exc:
@@ -98,6 +99,9 @@ class EmpresasServicio:
         if self.contrasenas is None:  # pragma: no cover
             raise RuntimeError("Se requiere el servicio de contraseñas")
         return UsuariosServicio(self.db, empresa_id, self.contrasenas).listar()
+
+    def limite_lecturas(self, empresa_id: int) -> int | None:
+        return self._obtener(empresa_id).lecturas_limite_mensual
 
     # ------------------------------------------------------------ datos del negocio de una empresa
     def datos_negocio(self, empresa_id: int) -> DatosNegocio:

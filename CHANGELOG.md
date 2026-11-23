@@ -7,6 +7,34 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-11-23
+
+### Agregado
+
+- **Lectura de cotizaciones desde fotos o PDF** con Claude (Claude Haiku 5.5 por defecto): separa detalle y
+  medidas, normaliza valores colombianos, marca la confianza de cada ítem y los totales leídos.
+- Revisión de la lectura en el celular: ítems editables, "Agregar seleccionados al catálogo" con precio base
+  y "Crear cotización con estos ítems".
+- API: `GET /api/lecturas/config`, `POST /api/lecturas` (multipart, asíncrono), `GET /api/lecturas/{id}` y
+  `POST /api/lecturas/{id}/catalogo`.
+- Catálogo: `precio_base`, origen `lectura` y `lectura_id`; las sugerencias muestran precio base o último valor.
+- Límite mensual de lecturas por empresa (10 por defecto) ajustable por el superadministrador.
+- Migración 0004, `scripts/probar_lectura.py` (una lectura real manual) y ADR-022.
+
+### Cambiado
+
+- El origen "aprendido" del catálogo pasa a llamarse "cotizacion".
+
+### Seguridad y privacidad
+
+- Las fotos y los PDF leídos no se guardan: solo el resultado y el uso de la API.
+
+### Corregido
+
+- Si la cuenta de Anthropic llega a su límite de gasto, la lectura muestra un mensaje claro
+  (`lectura_limite_cuenta`) en lugar de "El archivo no se pudo procesar", y no descuenta del límite
+  mensual de la empresa.
+
 ## [0.2.1] - 2026-11-23
 
 ### Corregido
@@ -15,7 +43,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   y cada inicio de sesión reservaba 64 MiB para argon2. Se agrega `swap_size_mb = 512` en `fly.toml` y
   argon2id pasa a los parámetros recomendados por OWASP (19 MiB, t=2, p=1), configurables (ADR-023).
 
-## [0.2.0] - 2026-11-24
+## [0.2.0] - 2026-11-23
 
 ### Agregado
 
@@ -87,7 +115,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   `datos`, apagado automático, health check).
 - Pruebas (pytest), ruff, mypy estricto, pre-commit, Makefile y archivos de bloqueo de dependencias.
 
-[Sin publicar]: https://example.invalid/compare/v0.2.0...HEAD
+[Sin publicar]: https://example.invalid/compare/v0.3.0...HEAD
+[0.3.0]: https://example.invalid/compare/v0.2.0...v0.3.0
 [0.2.0]: https://example.invalid/compare/v0.1.1...v0.2.0
 [0.1.1]: https://example.invalid/compare/v0.1.0...v0.1.1
 [0.1.0]: https://example.invalid/releases/tag/v0.1.0

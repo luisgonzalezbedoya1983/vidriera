@@ -13,9 +13,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.modelos import Base
 
-ORIGEN_APRENDIDO = "aprendido"
+ORIGEN_COTIZACION = "cotizacion"  # aprendido al guardar una cotización
 ORIGEN_MANUAL = "manual"
-ORIGEN_SEMILLA = "semilla"
+ORIGEN_LECTURA = "lectura"  # agregado desde la lectura de una foto o PDF
+ORIGEN_SEMILLA = "semilla"  # carga inicial de la migración 0002
 
 
 class ProductoCatalogo(Base):
@@ -29,12 +30,16 @@ class ProductoCatalogo(Base):
     busqueda: Mapped[str] = mapped_column(Text)
     veces_usado: Mapped[int] = mapped_column(default=0)
     ultimo_uso: Mapped[datetime | None] = mapped_column()
-    ultimo_valor: Mapped[int | None] = mapped_column(BigInteger)
+    ultimo_valor: Mapped[int | None] = mapped_column(BigInteger)  # se aprende al guardar cotizaciones
+    precio_base: Mapped[int | None] = mapped_column(
+        BigInteger
+    )  # lo fija la persona (a mano o desde una lectura)
     favorito: Mapped[bool] = mapped_column(default=False)
     oculto: Mapped[bool] = mapped_column(default=False)
     # Eliminado por la persona: no se muestra y el aprendizaje automático no lo revive.
     ignorado: Mapped[bool] = mapped_column(default=False)
-    origen: Mapped[str] = mapped_column(String(20), default=ORIGEN_APRENDIDO)
+    origen: Mapped[str] = mapped_column(String(20), default=ORIGEN_COTIZACION)
+    lectura_id: Mapped[int | None] = mapped_column(ForeignKey("lecturas.id", ondelete="SET NULL"))
     creado: Mapped[datetime] = mapped_column()
     actualizado: Mapped[datetime] = mapped_column()
 

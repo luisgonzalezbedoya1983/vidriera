@@ -181,7 +181,12 @@ def test_migracion_0003_con_datos(tmp_path: Path) -> None:
         cfg = web.get("/api/config").json()
         assert cfg["negocio"]["nombre"] == "Aluvidrios del Eje SAS"
         assert cfg["ciudad"] == "Pereira"
-        assert web.get("/api/catalogo", params={"limit": 50}).json()["total"] >= 6  # semilla de 0002
+        catalogo = web.get("/api/catalogo", params={"limit": 50}).json()
+        assert catalogo["total"] >= 6  # semilla de 0002
+        assert {p["origen"] for p in catalogo["items"]} <= {
+            "semilla",
+            "cotizacion",
+        }  # 0004 renombra "aprendido"
 
 
 def test_migracion_0003_sin_configuracion_guardada_usa_la_de_aluvidrios(tmp_path: Path) -> None:
