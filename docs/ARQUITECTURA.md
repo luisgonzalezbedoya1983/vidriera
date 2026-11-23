@@ -261,3 +261,49 @@ nunca de su repositorio.
   Solo queda `SESSION_SECRET` como secreto. Las cookies de la 0.1 dejan de valer (otra sal de firma).
 - **Consecuencia operativa:** tras desplegar la 0.2.0 hay que crear los usuarios con la CLI (README →
   "Actualizar producción a 0.2.0"); `fly secrets unset APP_PASSWORD` limpia el secreto viejo.
+
+## ADR-022 · Lectura de cotizaciones desde fotos con un proveedor de IA (Claude)
+
+- **Contexto:** alimentar el catálogo (con precio base) a partir de cotizaciones viejas o de la competencia,
+  fotografiadas o en PDF, muchas escritas a mano.
+- **Proveedor:** API de Anthropic con el SDK oficial `anthropic` (2.x, sobre `httpx2`). Modelo por defecto
+  **Claude Haiku 5.5** (`claude-haiku-5-5`, el más económico: US$0,10 / US$0,50 por millón de tokens de
+  entrada / salida) con `output_config.effort = "low"`; admite imágenes, PDF y salida estructurada. Sin
+  parámetro `thinking` (piensa de forma adaptativa; `budget_tokens` da 400).
+- **Puerto y adaptador:** `ExtractorCotizaciones` (Protocol) con `extraer(archivo, mime)`. `ExtractorClaude`
+  es la implementación real; `ExtractorFalso` es determinista para pruebas y desarrollo. Se elige por
+  configuración; cambiar de proveedor o de modelo no toca el servicio, el router ni la interfaz.
+- **Salida estructurada:** el esquema Pydantic `LecturaExtraida` (en español) se convierte con
+  `anthropic.transform_schema` (el mismo esquema que usa `messages.parse`) y se envía en
+  `output_config.format`. Se usa `messages.create` en lugar de `messages.parse` porque `parse` valida el JSON
+  antes de devolver la respuesta: ante un rechazo o un corte por `max_tokens` lanzaría un error de validación
+  sin dejar ver `stop_reason`. Aquí siempre se revisa `stop_reason` (`refusal`, `max_tokens`) y luego se valida
+  con Pydantic.
+- **Rechazos:** Claude Haiku 5.5 no tiene fallback del lado del servidor; un rechazo se convierte en "No se
+  pudo leer esta imagen". Para `claude-sonnet-5-5` y `claude-opus-5-5` (conjunto explícito en el código) se
+  agrega `betas=["server-side-fallback-2026-07-01"]` y `fallbacks="default"`.
+- **Errores:** cadena tipada del SDK (`RateLimitError` → `BadRequestError` → `APIStatusError` →
+  `APIConnectionError`) traducida a errores de dominio en español; tiempo de espera (120 s) y reintentos (2)
+  del cliente del SDK, sin reintentos propios.
+- **Prompt:** sistema fijo (sin fechas ni datos variables) con las reglas: letra manuscrita, filas partidas,
+  valores colombianos (punto de miles, "mil", "millones"), no inventar (null + nota), ignorar firmas y logos,
+  conservar la referencia (ref 744…) y separar detalle de medidas. La imagen o el documento va antes del texto.
+- **Asíncrono:** `POST /api/lecturas` (multipart) crea la lectura `procesando` y la extracción corre en
+  segundo plano (BackgroundTasks, hilo del pool, sesión de BD propia; 1 worker). El navegador consulta
+  `GET /api/lecturas/{id}` cada 2 s. Una lectura que sigue `procesando` 10 minutos después (reinicio de la
+  máquina) se marca como interrumpida.
+- **Privacidad:** las cotizaciones tienen datos personales de terceros. **La imagen o el PDF NO se guardan**
+  (ni en la base, ni en disco, ni en logs): se procesan en memoria y se descartan; solo queda el resultado
+  extraído y el uso (modelo, tokens, request_id). El archivo sí se envía a un tercero (Anthropic) que lo
+  procesa según sus condiciones de API; la interfaz lo dice antes de subir. Hay una prueba que busca el
+  contenido de la foto en la base y no lo encuentra.
+- **Costo y límites:** la foto se reduce en el navegador a 1568 px de lado largo (configurable con
+  `LECTURA_MAX_LADO`, expuesto en `GET /api/lecturas/config`) y JPEG 0,85; archivo ≤ 8 MB; PDF ≤ 10 páginas;
+  10 lecturas por empresa al mes por defecto (`LECTURA_LIMITE_MENSUAL_DEFECTO`, el superadmin lo ajusta por
+  empresa). Cuentan todas las lecturas creadas (también las que fallan después de llamar a la API), para que
+  reintentar no salte el límite; las rechazadas por validación local no cuentan. Estimado por lectura de una
+  foto: ~2.500 tokens de entrada y ~1.000–2.000 de salida ≈ US$0,001 con Haiku 5.5 (≈ US$0,025 con Sonnet 5.5).
+- **Catálogo:** `precio_base` (lo fija la persona) es distinto de `ultimo_valor` (se aprende al guardar
+  cotizaciones). Agregar desde una lectura reusa la deduplicación; si el producto ya existe, el precio base
+  solo cambia si la persona lo confirma, y un producto eliminado no vuelve sin preguntar. `origen` =
+  `cotizacion | manual | lectura | semilla` y `lectura_id` opcional.
