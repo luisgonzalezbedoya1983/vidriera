@@ -640,3 +640,57 @@ def test_limite_de_la_cuenta_no_descuenta_lecturas(app: FastAPI, cliente: TestCl
     assert lectura["error_codigo"] == "lectura_limite_cuenta"
     assert "pausa" in lectura["error"]
     assert cliente.get("/api/lecturas/config").json()["restantes"] == 10
+
+
+# ------------------------------------------------------------------ rastro de origen (0.4.0)
+def test_cotizacion_desde_lectura_queda_vinculada(cliente: TestClient) -> None:
+    lectura = subir(cliente, foto()).json()
+    antes = cliente.get("/api/catalogo", params={"limit": 200}).json()["total"]
+    items = cliente.get(f"/api/lecturas/{lectura['id']}").json()["resultado"]["items"]
+    assert (
+        cliente.get("/api/catalogo", params={"limit": 200}).json()["total"] == antes
+    )  # leer no toca el catálogo
+    datos = {
+        "cliente": "X",
+        "items": [{"detalle": i["detalle"], "valor": i["valor"]} for i in items],
+        "lectura_id": lectura["id"],
+    }
+    cot = cliente.post("/api/cotizaciones", json=datos)
+    assert cot.status_code == 201
+    assert cot.json()["lectura_id"] == lectura["id"]
+    assert cliente.get(f"/api/lecturas/{lectura['id']}").json()["cotizacion_id"] == cot.json()["id"]
+    assert (
+        cliente.get("/api/catalogo", params={"limit": 200}).json()["total"] > antes
+    )  # al guardar sí aprende
+    # editar sin mandar lectura_id no borra el origen, y no se puede cambiar por otra
+    otra = subir(cliente, foto()).json()
+    editada = cliente.put(
+        f"/api/cotizaciones/{cot.json()['id']}", json={"cliente": "Y", "version": 1, "lectura_id": otra["id"]}
+    )
+    assert editada.json()["lectura_id"] == lectura["id"]
+    assert cliente.get(f"/api/lecturas/{otra['id']}").json()["cotizacion_id"] is None
+    # una segunda cotización desde la misma lectura no cambia el vínculo de la lectura
+    segunda = cliente.post("/api/cotizaciones", json=datos).json()
+    assert segunda["lectura_id"] == lectura["id"]
+    assert cliente.get(f"/api/lecturas/{lectura['id']}").json()["cotizacion_id"] == cot.json()["id"]
+    assert cliente.get("/api/export.json").json()["cotizaciones"][0]["lectura_id"] == lectura["id"]
+
+
+def test_no_se_vincula_una_lectura_de_otra_empresa(cliente: TestClient, otra_empresa: TestClient) -> None:
+    lectura = subir(cliente, foto()).json()
+    for id_lectura in (lectura["id"], 99999):
+        r = otra_empresa.post(
+            "/api/cotizaciones", json={"cliente": "Robo", "items": [], "lectura_id": id_lectura}
+        )
+        assert r.status_code == 404
+        assert r.json()["error"]["mensaje"] == "La lectura de origen no existe."
+    assert otra_empresa.get("/api/cotizaciones").json()["total"] == 0
+    propia = otra_empresa.post("/api/cotizaciones", json={"cliente": "Propia", "items": []}).json()
+    assert propia["numero"] == 1  # el intento fallido no gastó el consecutivo
+    r = otra_empresa.put(
+        f"/api/cotizaciones/{propia['id']}",
+        json={"cliente": "Robo", "version": 1, "lectura_id": lectura["id"]},
+    )
+    assert r.status_code == 404
+    assert otra_empresa.get(f"/api/cotizaciones/{propia['id']}").json()["cliente"] == "Propia"
+    assert cliente.get(f"/api/lecturas/{lectura['id']}").json()["cotizacion_id"] is None

@@ -23,6 +23,7 @@ from app.modules.configuracion.service import ConfiguracionServicio
 from app.modules.cotizaciones.schemas import CotizacionEntrada
 from app.modules.cotizaciones.service import CotizacionesServicio
 from app.modules.empresas.service import ArchivosServicio, EmpresasServicio
+from app.modules.lecturas.vinculos import VinculoLecturas
 from app.modules.usuarios.models import Rol
 from tests.conftest import PASSWORD, cotizacion_cafelia, crear_empresa, crear_settings, crear_usuario
 
@@ -96,6 +97,7 @@ def test_consecutivo_con_varios_motores_y_hilos(tmp_path: Path) -> None:
                 CatalogoServicio(s, empresa_id),
                 ConfiguracionServicio(s, empresa_id),
                 ArchivosServicio(s, empresa_id, 512 * 1024),
+                VinculoLecturas(s, empresa_id),
             )
             return empresa_id, srv.crear(datos).numero
 

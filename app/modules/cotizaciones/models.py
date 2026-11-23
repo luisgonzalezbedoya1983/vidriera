@@ -42,6 +42,8 @@ class Cotizacion(ConMarcasDeTiempo, Base):
     dias_validez: Mapped[int | None] = mapped_column()
     # Solo las diferencias con los textos de la configuración (ver configuracion/schemas.py).
     textos: Mapped[dict[str, Any]] = mapped_column("textos_personalizados", default=dict)
+    # Factura o cotización leída (foto/PDF) de la que salió, si aplica.
+    lectura_id: Mapped[int | None] = mapped_column(ForeignKey("lecturas.id", ondelete="SET NULL"))
     envios: Mapped[int] = mapped_column(default=0)
     version: Mapped[int] = mapped_column(default=1)
     busqueda: Mapped[str] = mapped_column(Text, default="")

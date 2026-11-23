@@ -49,6 +49,7 @@ class CotizacionEntrada(EsquemaEntrada):
     plantilla_pdf: PlantillaPdf | None = None
     dias_validez: int | None = Field(default=None, ge=1, le=365)
     textos: dict[str, str] = Field(default_factory=dict, max_length=len(CLAVES_TEXTOS))
+    lectura_id: int | None = Field(default=None, ge=1, description="Lectura (foto o PDF) de la que salió")
 
     @field_validator("textos")
     @classmethod
@@ -101,6 +102,7 @@ class CotizacionSalida(EsquemaSalida):
     plantilla_pdf: str | None
     dias_validez: int | None
     textos: dict[str, str]
+    lectura_id: int | None
     envios: int
     version: int
     creada: datetime

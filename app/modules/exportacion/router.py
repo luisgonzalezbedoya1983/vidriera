@@ -12,6 +12,7 @@ from app.modules.configuracion.service import ConfiguracionServicio
 from app.modules.cotizaciones.service import CotizacionesServicio
 from app.modules.empresas.service import ArchivosServicio
 from app.modules.exportacion.service import ExportacionServicio
+from app.modules.lecturas.vinculos import VinculoLecturas
 from app.shared.fechas import hoy_colombia
 
 router = APIRouter(tags=["exportación"], dependencies=[Depends(solo_admin)])
@@ -21,7 +22,9 @@ def servicio(db: DbSesion, ctx: ContextoAdmin, settings: Config) -> ExportacionS
     catalogo = CatalogoServicio(db, ctx.empresa_id)
     configuracion = ConfiguracionServicio(db, ctx.empresa_id)
     archivos = ArchivosServicio(db, ctx.empresa_id, settings.max_archivo_bytes)
-    cotizaciones = CotizacionesServicio(db, ctx, catalogo, configuracion, archivos)
+    cotizaciones = CotizacionesServicio(
+        db, ctx, catalogo, configuracion, archivos, VinculoLecturas(db, ctx.empresa_id)
+    )
     return ExportacionServicio(cotizaciones, configuracion, catalogo, empresa=ctx.empresa_slug)
 
 

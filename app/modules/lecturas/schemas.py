@@ -212,6 +212,7 @@ class LecturaSalida(EsquemaSalida):
     modelo: str
     tokens_entrada: int | None
     tokens_salida: int | None
+    cotizacion_id: int | None
     creada_en: datetime
     terminada_en: datetime | None
 

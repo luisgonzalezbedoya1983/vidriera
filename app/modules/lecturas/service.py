@@ -142,6 +142,7 @@ class LecturasServicio:
             modelo=lectura.modelo,
             tokens_entrada=lectura.tokens_entrada,
             tokens_salida=lectura.tokens_salida,
+            cotizacion_id=lectura.cotizacion_id,
             creada_en=lectura.creada_en,
             terminada_en=lectura.terminada_en,
         )

@@ -35,6 +35,15 @@ class Lectura(Base):
     tokens_entrada: Mapped[int | None] = mapped_column()
     tokens_salida: Mapped[int | None] = mapped_column()
     request_id: Mapped[str | None] = mapped_column(String(120))
+    # Cotización creada desde esta lectura (use_alter: cotizaciones también apunta a lecturas).
+    cotizacion_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "cotizaciones.id",
+            ondelete="SET NULL",
+            use_alter=True,
+            name="fk_lecturas_cotizacion_id_cotizaciones",
+        )
+    )
     creada_en: Mapped[datetime] = mapped_column()
     terminada_en: Mapped[datetime | None] = mapped_column()
 
