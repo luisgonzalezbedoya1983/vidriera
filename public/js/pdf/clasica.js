@@ -1,7 +1,7 @@
 // Plantilla "clásica": el diseño del prototipo, sin cambios. Sin empresa ni totales alternativos
 // produce exactamente el mismo PDF que makePdf del prototipo.
 import { money } from '../formato.js';
-import { fFechaPdf as fFecha, itemConContenido, ok, pdfLib, wrap } from './comun.js';
+import { encajar, fFechaPdf as fFecha, incrustar, itemConContenido, ok, pdfLib, wrap } from './comun.js';
 
 export async function clasica(x, assets) {
   const { PDFDocument, StandardFonts, rgb } = pdfLib();
@@ -9,7 +9,8 @@ export async function clasica(x, assets) {
   const doc = await PDFDocument.create();
   doc.setTitle('Cotización ' + (x.proyecto || x.cliente || '')); doc.setAuthor((x.negocio && x.negocio.nombre) || 'Aluvidrios del Eje');
   const F = await doc.embedFont(StandardFonts.Helvetica), B = await doc.embedFont(StandardFonts.HelveticaBold);
-  const logo = await doc.embedPng(assets.logo), firma = x.firma ? await doc.embedPng(assets.firma) : null;
+  // Sin logo o sin firma en la empresa, el PDF sale igual pero sin esa imagen.
+  const logo = x.logo ? await incrustar(doc, assets.logo) : null, firma = x.firma ? await incrustar(doc, assets.firma) : null;
   const W = 612, H = 792, L = 56, C1 = 208, C2 = 379, R = 526, TOP = 50, BOT = 748, LH = 13.5, PAD = 6, K = rgb(0, 0, 0);
   let page, y;
   const np = () => { page = doc.addPage([W, H]); y = TOP; };
@@ -19,7 +20,7 @@ export async function clasica(x, assets) {
   const box = (top, h) => { ln(L, top, R, top); ln(L, top + h, R, top + h); for (const v of [L, C1, C2, R]) ln(v, top, v, top + h); };
 
   np();
-  page.drawImage(logo, { x: 378, y: H - 28 - 105, width: 166, height: 105 });
+  if (logo) { const t = encajar(logo, 166, 105); page.drawImage(logo, { x: 544 - t.width, y: H - 28 - t.height, width: t.width, height: t.height }); }
   T(ok(F, `${x.ciudad || ''} ${fFecha(x.fecha)}`.trim()), L, 128, 11);
   T(ok(F, (t.senor ? t.senor + ' ' : '') + (x.cliente || '')), L, 156, 11);
   y = 156;
@@ -68,7 +69,7 @@ export async function clasica(x, assets) {
   for (const l of wrap(x.condiciones || '', F, 10.5, 300)) { if (y > BOT) { np(); y += 10; } T(l, L, y, 10.5); y += 13; }
   if (y + 130 > BOT) np(); // firma, cargo, nombre y teléfono siempre juntos
   y += 12;
-  if (firma) { page.drawImage(firma, { x: L + 6, y: H - y - 72, width: 72, height: 72 }); y += 84; } else y += 40;
+  if (firma) { const t = encajar(firma, 72, 72); page.drawImage(firma, { x: L + 6, y: H - y - t.height, width: t.width, height: t.height }); y += 84; } else y += 40;
   for (const l of [t.cargo, t.nombre, t.telefono ? (t.tel ? t.tel + ' ' : '') + t.telefono : '']) if (l) { T(ok(B, l), L, y, 10.5, B); y += 13; }
   return doc.save();
 }

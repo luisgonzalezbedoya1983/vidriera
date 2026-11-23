@@ -27,9 +27,9 @@ def clave_de(texto: str) -> str | None:
 
 
 class CatalogoServicio:
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, empresa_id: int) -> None:
         self.db = db
-        self.repo = CatalogoRepositorio(db)
+        self.repo = CatalogoRepositorio(db, empresa_id)
 
     # ------------------------------------------------------------ aprendizaje
     def registrar_usos(

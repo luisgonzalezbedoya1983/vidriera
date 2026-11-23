@@ -1,8 +1,10 @@
 // Genera un PDF sin navegador a partir de un "documento" JSON (el snapshot de una versión).
 // Sirve para verificar las plantillas. Se ejecuta desde la raíz del proyecto con:
-//   JavaScriptCore (macOS): $(JSC) -m scripts/pdf/generar.mjs -- documento.json salida.pdf
-//   Node 20+:               node scripts/pdf/generar.mjs documento.json salida.pdf
+//   JavaScriptCore (macOS): $(JSC) -m scripts/pdf/generar.mjs -- documento.json salida.pdf [logo] [firma]
+//   Node 20+:               node scripts/pdf/generar.mjs documento.json salida.pdf [logo] [firma]
 // El documento puede ser el snapshot completo ({"documento": ...}) o el documento directamente.
+// Logo y firma: archivos PNG/JPEG (por defecto, los de app/modules/empresas/semillas/). Solo se dibujan
+// si el documento los referencia (documento.logo / documento.firma); "-" = sin archivo.
 import { makePdf } from '../../public/js/pdf/index.js';
 
 const esNode = typeof process !== 'undefined' && process.versions && process.versions.node;
@@ -24,12 +26,13 @@ if (esNode) {
   cargarPdfLib = () => { globalThis.self = globalThis; globalThis.load('public/vendor/pdf-lib.min.js'); };
 }
 
-const [entrada, salida] = args;
+const [entrada, salida, rutaLogo = 'app/modules/empresas/semillas/logo.png', rutaFirma = 'app/modules/empresas/semillas/firma.png'] = args;
 if (!entrada || !salida) throw new Error('Uso: generar.mjs documento.json salida.pdf');
 cargarPdfLib();
 const json = JSON.parse(leerTexto(entrada));
 const documento = json.documento || (json.snapshot && json.snapshot.documento) || json;
-const assets = { logo: leerBinario('public/img/logo.png'), firma: leerBinario('public/img/firma.png') };
+const leerOpcional = (ruta, usar) => (usar && ruta && ruta !== '-' ? leerBinario(ruta) : null);
+const assets = { logo: leerOpcional(rutaLogo, documento.logo), firma: leerOpcional(rutaFirma, documento.firma) };
 const bytes = await makePdf(documento, assets);
 escribir(salida, bytes);
 const paginas = (await globalThis.PDFLib.PDFDocument.load(bytes)).getPageCount();

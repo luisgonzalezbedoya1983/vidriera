@@ -7,13 +7,27 @@ el mismo PDF aunque después cambie la configuración del negocio.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Protocol
 
 from app.modules.configuracion.schemas import ConfiguracionNegocio
 from app.modules.cotizaciones.schemas import CotizacionSalida
 from app.shared.fechas import sumar_dias_habiles
 
-ESQUEMA_DOCUMENTO = 1
+ESQUEMA_DOCUMENTO = 2  # 2: logo y firma por referencia (sha256) a empresa_archivos
+
+
+class ArchivoReferenciable(Protocol):
+    sha256: str
+    mime: str
+    ancho: int
+    alto: int
+
+
+def referencia_archivo(archivo: ArchivoReferenciable | None) -> dict[str, Any] | None:
+    """El documento guarda la huella del logo/firma usados; el archivo nunca se sobrescribe."""
+    if archivo is None:
+        return None
+    return {"sha256": archivo.sha256, "mime": archivo.mime, "ancho": archivo.ancho, "alto": archivo.alto}
 
 
 def resolver_textos(cfg: ConfiguracionNegocio, personalizados: dict[str, str]) -> dict[str, str]:
@@ -29,6 +43,8 @@ def resolver_documento(
     numero_version: int,
     generada_en: datetime,
     hoy: date,
+    logo: dict[str, Any] | None = None,
+    firma: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     fecha = cot.fecha or hoy
     dias = cot.dias_validez or cfg.dias_validez
@@ -55,5 +71,6 @@ def resolver_documento(
         "totales_extra": [t.model_dump() for t in cot.totales_extra],
         "textos": resolver_textos(cfg, cot.textos),
         "negocio": cfg.negocio.model_dump(),
-        "firma": cfg.firma,
+        "logo": logo,
+        "firma": firma,  # None si la empresa no tiene firma o no la incluye en los PDF
     }

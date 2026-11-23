@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.configuracion.repository import ConfiguracionRepositorio
 from app.modules.configuracion.schemas import ConfiguracionNegocio
+from app.modules.empresas.service import EmpresasServicio
 from app.shared.fechas import ahora_utc
 
 log = logging.getLogger(__name__)
@@ -31,21 +32,30 @@ def _solo_campos_conocidos(datos: Any, modelo: type[BaseModel]) -> Any:
 
 
 class ConfiguracionServicio:
-    def __init__(self, db: Session) -> None:
+    """Configuración de UNA empresa. Los datos del negocio (nombre, NIT, …) viven en la tabla empresas."""
+
+    def __init__(self, db: Session, empresa_id: int) -> None:
         self.db = db
-        self.repo = ConfiguracionRepositorio(db)
+        self.empresa_id = empresa_id
+        self.repo = ConfiguracionRepositorio(db, empresa_id)
+        self.empresas = EmpresasServicio(db)
 
     def obtener(self) -> ConfiguracionNegocio:
-        guardada = self.repo.leer(CLAVE)
-        if not guardada:
-            return ConfiguracionNegocio()
+        guardada = self.repo.leer(CLAVE) or {}
+        guardada.pop("negocio", None)
         try:
-            return ConfiguracionNegocio.model_validate(_solo_campos_conocidos(guardada, ConfiguracionNegocio))
+            cfg = ConfiguracionNegocio.model_validate(_solo_campos_conocidos(guardada, ConfiguracionNegocio))
         except ValidationError:
-            log.warning("Configuración guardada no válida; se usan los valores por defecto")
-            return ConfiguracionNegocio()
+            log.warning(
+                "Configuración guardada no válida (empresa %s); se usan los valores por defecto",
+                self.empresa_id,
+            )
+            cfg = ConfiguracionNegocio()
+        cfg.negocio = self.empresas.datos_negocio(self.empresa_id)
+        return cfg
 
     def guardar(self, datos: ConfiguracionNegocio) -> ConfiguracionNegocio:
-        self.repo.guardar(CLAVE, datos.model_dump(mode="json"), ahora_utc())
+        self.empresas.guardar_datos_negocio(self.empresa_id, datos.negocio)
+        self.repo.guardar(CLAVE, datos.model_dump(mode="json", exclude={"negocio"}), ahora_utc())
         self.db.commit()
-        return datos
+        return self.obtener()

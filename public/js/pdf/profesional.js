@@ -2,7 +2,7 @@
 // tabla con columna #, encabezado repetido en cada página y pie "Página X de Y".
 // Solo fuentes estándar (Helvetica). Colores sobrios en el azul del logo; se lee bien en blanco y negro.
 import { money, numTxt } from '../formato.js';
-import { fFechaPdf as fFecha, itemConContenido, ok, pdfLib, wrap } from './comun.js';
+import { encajar, fFechaPdf as fFecha, incrustar, itemConContenido, ok, pdfLib, wrap } from './comun.js';
 
 export async function profesional(x, assets) {
   const { PDFDocument, StandardFonts, rgb } = pdfLib();
@@ -10,7 +10,7 @@ export async function profesional(x, assets) {
   const doc = await PDFDocument.create();
   doc.setTitle('Cotización ' + (x.proyecto || x.cliente || '')); doc.setAuthor(neg.nombre || 'Aluvidrios del Eje');
   const F = await doc.embedFont(StandardFonts.Helvetica), B = await doc.embedFont(StandardFonts.HelveticaBold);
-  const logo = await doc.embedPng(assets.logo), firma = x.firma ? await doc.embedPng(assets.firma) : null;
+  const logo = x.logo ? await incrustar(doc, assets.logo) : null, firma = x.firma ? await incrustar(doc, assets.firma) : null;
 
   const W = 612, H = 792, M = 48, R = W - M, BOT = 728;
   const AZUL = rgb(27 / 255, 77 / 255, 155 / 255), TINTA = rgb(.1, .12, .16), GRIS = rgb(.36, .4, .47);
@@ -48,9 +48,9 @@ export async function profesional(x, assets) {
   // ---------------------------------------------------------------- página 1: encabezado
   page = doc.addPage([W, H]);
   const LW = 118, LHh = LW * 105 / 166;
-  page.drawImage(logo, { x: M - 4, y: H - 30 - LHh, width: LW, height: LHh });
+  if (logo) { const t = encajar(logo, LW, LHh); page.drawImage(logo, { x: M - 4, y: H - 30 - t.height, width: t.width, height: t.height }); }
   let yn = 50;
-  const XN = M + LW + 10;
+  const XN = logo ? M + LW + 10 : M;
   if (neg.nombre) { T(ok(B, neg.nombre), XN, yn, 13, B, AZUL); yn += 15; }
   for (const l of [neg.nit ? `${t.nit_negocio ? t.nit_negocio + ' ' : ''}${neg.nit}` : '', neg.direccion, neg.telefono, neg.correo]) {
     if (!l) continue;
@@ -62,7 +62,7 @@ export async function profesional(x, assets) {
   let yr = 96;
   if (fechaTxt) { TR(ok(F, [t.fecha, fechaTxt].filter(Boolean).join(' ')), R, yr, 9, F, GRIS); yr += 12; }
   if (x.valida_hasta) { TR(ok(F, [t.valida_hasta, fFecha(x.valida_hasta)].filter(Boolean).join(' ')), R, yr, 9, F, GRIS); yr += 12; }
-  y = Math.max(30 + LHh, yn, yr) + 10;
+  y = Math.max(logo ? 30 + LHh : 0, yn, yr) + 10;
   ln(M, y, R, y, 1.5, AZUL);
   y += 14;
 
@@ -147,7 +147,7 @@ export async function profesional(x, assets) {
   const altoFirma = (firma ? 74 : 34) + 12 + 3 * 12.5;
   y += 18;
   if (y + altoFirma > BOT) nuevaPagina();
-  if (firma) { page.drawImage(firma, { x: M + 8, y: H - y - 64, width: 64, height: 64 }); y += 68; } else y += 28;
+  if (firma) { const t = encajar(firma, 64, 64); page.drawImage(firma, { x: M + 8, y: H - y - t.height, width: t.width, height: t.height }); y += 68; } else y += 28;
   ln(M, y, M + 190, y, .8, TINTA); y += 14;
   if (t.cargo) { T(ok(B, t.cargo), M, y, 9, B, GRIS); y += 12.5; }
   if (t.nombre) { T(ok(B, t.nombre), M, y, 10.5, B); y += 12.5; }
