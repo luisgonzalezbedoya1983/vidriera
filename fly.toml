@@ -1,6 +1,9 @@
 # Configuración de Fly.io. Cambie `app` por el nombre que eligió en `fly launch` / `fly apps create`.
 app = "cotizaciones-aluvidrios"
 primary_region = "iad"  # Ashburn (Virginia). Bogotá (bog) ya no existe en Fly; ver docs/ARQUITECTURA.md
+# Colchón en disco para picos de memoria (CLI por ssh, argon2): la VM tiene 256 MB y sin swap
+# el kernel mata procesos. No cambia la tarifa de la máquina.
+swap_size_mb = 512
 
 [build]
   dockerfile = "Dockerfile"
