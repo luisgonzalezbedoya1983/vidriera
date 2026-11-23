@@ -1,0 +1,3 @@
+Archivo (fuente de Google Fonts, subconjunto latino, fuente variable 400-800).
+Origen: https://fonts.google.com/specimen/Archivo
+Licencia: SIL Open Font License 1.1 (https://openfontlicense.org)

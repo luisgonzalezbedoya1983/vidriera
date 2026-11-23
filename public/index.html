@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cotizaciones Aluvidrios</title>
+<meta name="description" content="Cotizaciones de Aluvidrios del Eje">
+<meta name="theme-color" content="#1b4d9b">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/img/icono-192.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/app.js"></script>
+</head>
+<body>
+
+<!-- ============================================================ inicio de sesión -->
+<section id="vLogin" class="login" hidden>
+  <form class="card" id="fLogin" autocomplete="on">
+    <img src="/img/logo.png" alt="Aluvidrios del Eje">
+    <h1>Cotizaciones</h1>
+    <p class="nota">Escriba la contraseña del negocio.</p>
+    <label>Contraseña<input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+    <button class="btn pri wide" id="entrar" type="submit">Entrar</button>
+    <p class="error" id="loginError" role="alert"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+<header>
+  <div class="hin">
+    <img src="/img/logo.png" alt="Aluvidrios del Eje">
+    <h1>Cotizaciones<small>Aluvidrios del Eje</small></h1>
+    <span id="st" class="pill warn" hidden>Sin conexión</span>
+    <button class="icono" id="tAj" type="button" aria-label="Ajustes" title="Ajustes">⚙</button>
+  </div>
+  <nav class="tabs" aria-label="Secciones">
+    <button id="tEd" type="button" class="on">Cotización</button>
+    <button id="tLi" type="button">Guardadas <span id="cnt"></span></button>
+    <button id="tCa" type="button">Catálogo</button>
+  </nav>
+</header>
+
+<!-- ============================================================ cotización -->
+<main id="vEd">
+  <p class="editing" id="edInfo"></p>
+  <section class="card">
+    <h2>Cliente <button class="btn sm" id="nueva" type="button">Nueva cotización</button></h2>
+    <label>Nombre del cliente (Señor)<input data-k="cliente" autocomplete="off" maxlength="150" placeholder="Arq. Diego Hernández"></label>
+    <label>Empresa <small>(opcional)</small><input data-k="empresa" autocomplete="off" maxlength="150" placeholder="Constructora Ejemplo S.A.S."></label>
+    <div class="row">
+      <label>Cédula o NIT <small>(opcional)</small><input data-k="cedula" inputmode="numeric" autocomplete="off" maxlength="30"></label>
+      <label>Proyecto <small>(nombre del archivo)</small><input data-k="proyecto" autocomplete="off" maxlength="120" placeholder="CAFELIA"></label>
+    </div>
+    <div class="row">
+      <label>Ciudad<input data-k="ciudad" maxlength="80"></label>
+      <label>Fecha<input data-k="fecha" type="date"></label>
+    </div>
+    <label>Texto de entrada<input data-k="intro" maxlength="500"></label>
+  </section>
+
+  <section class="card">
+    <h2>Detalle del servicio</h2>
+    <div id="items"></div>
+    <button class="btn wide" id="add" type="button">+ Agregar ítem</button>
+  </section>
+
+  <section class="card">
+    <div class="tot"><span>Total de la cotización</span><b id="totBig">$0</b></div>
+    <label class="chk"><input type="checkbox" id="manChk"> Escribir el total a mano</label>
+    <label id="manBox" hidden>Total manual<input id="manIn" inputmode="numeric" autocomplete="off"></label>
+    <label class="chk"><input type="checkbox" id="mostrarTotal" checked> Mostrar la fila TOTAL en el PDF</label>
+    <div id="totalesExtra"></div>
+    <button class="btn wide" id="addTotal" type="button">+ Agregar total alternativo</button>
+  </section>
+
+  <section class="card">
+    <h2>Condiciones</h2>
+    <div class="chips" id="plantillasCond" aria-label="Aplicar plantilla de condiciones"></div>
+    <label>Una por línea<textarea data-k="condiciones" rows="5" maxlength="3000"></textarea></label>
+  </section>
+
+  <section class="card">
+    <h2>Formato del PDF</h2>
+    <div class="row">
+      <label>Plantilla<select id="plantillaPdf"></select></label>
+      <label>Días hábiles de validez<input id="diasValidez" type="number" min="1" max="365" inputmode="numeric"></label>
+    </div>
+    <details id="textosBox">
+      <summary>Personalizar textos de esta cotización</summary>
+      <p class="nota">Vacío = usa el texto de Ajustes. Solo se guardan los cambios.</p>
+      <div id="textosCot"></div>
+      <button class="btn" id="textosReset" type="button">Volver a los textos estándar</button>
+    </details>
+  </section>
+
+  <section class="card" id="versionesCard" hidden>
+    <h2>Versiones enviadas</h2>
+    <div id="versiones"></div>
+  </section>
+</main>
+
+<!-- ============================================================ guardadas -->
+<main id="vLi" hidden>
+  <section class="card">
+    <input class="search" id="buscar" type="search" placeholder="Buscar por nombre, cédula, proyecto, número o fecha" aria-label="Buscar cotizaciones">
+    <div id="lista"></div>
+  </section>
+</main>
+
+<!-- ============================================================ catálogo -->
+<main id="vCa" hidden>
+  <section class="card">
+    <h2>Catálogo de productos</h2>
+    <p class="nota">Se llena solo con el detalle de los ítems que guarda (nunca con las medidas). Aparece como sugerencia al escribir el detalle.</p>
+    <details>
+      <summary>Agregar un producto a mano</summary>
+      <form id="fProd">
+        <label>Descripción<textarea id="prodTexto" rows="3" maxlength="2000" required></textarea></label>
+        <label>Valor de referencia <small>(opcional)</small><input id="prodValor" inputmode="numeric" autocomplete="off"></label>
+        <button class="btn pri" type="submit">Agregar al catálogo</button>
+      </form>
+    </details>
+  </section>
+  <section class="card">
+    <input class="search" id="buscarCat" type="search" placeholder="Buscar en el catálogo" aria-label="Buscar en el catálogo">
+    <div id="listaCat"></div>
+  </section>
+</main>
+
+<!-- ============================================================ ajustes -->
+<main id="vAj" hidden>
+  <section class="card">
+    <h2>Datos del negocio</h2>
+    <p class="nota">Encabezado de la plantilla profesional. Lo que deje vacío no se imprime.</p>
+    <label>Nombre<input data-n="nombre" maxlength="120"></label>
+    <div class="row">
+      <label>NIT<input data-n="nit" maxlength="40"></label>
+      <label>Teléfono<input data-n="telefono" inputmode="tel" maxlength="60"></label>
+    </div>
+    <label>Dirección<input data-n="direccion" maxlength="160"></label>
+    <label>Correo<input data-n="correo" type="email" maxlength="120"></label>
+  </section>
+
+  <section class="card">
+    <h2>Cotizaciones nuevas</h2>
+    <p class="nota">Se usan en todas las cotizaciones nuevas.</p>
+    <label>Ciudad por defecto<input data-c="ciudad" maxlength="80"></label>
+    <label>Texto de entrada por defecto<input data-c="intro" maxlength="500"></label>
+    <label>Condiciones por defecto<textarea data-c="condiciones" rows="5" maxlength="3000"></textarea></label>
+    <div class="row">
+      <label>Plantilla de PDF<select data-c="plantilla_pdf"></select></label>
+      <label>Días hábiles de validez<input data-c="dias_validez" type="number" min="1" max="365" inputmode="numeric"></label>
+    </div>
+    <label class="chk"><input type="checkbox" data-c="firma"> Incluir la firma en el PDF</label>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Textos del PDF</summary>
+      <p class="nota">Valores por defecto de todos los textos fijos del PDF.</p>
+      <div id="cfgTextos"></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Plantillas de condiciones</h2>
+    <p class="nota">Se aplican con un toque en la cotización.</p>
+    <div id="cfgPlantillas"></div>
+    <button class="btn" id="addPlantilla" type="button">+ Agregar plantilla</button>
+  </section>
+
+  <button class="btn pri wide" id="cfgSave" type="button">Guardar ajustes</button>
+  <p></p>
+
+  <section class="card">
+    <h2>Apariencia</h2>
+    <label>Tema<select id="tema">
+      <option value="">Automático (según el celular)</option>
+      <option value="light">Claro</option>
+      <option value="dark">Oscuro</option>
+    </select></label>
+  </section>
+
+  <section class="card">
+    <h2>Respaldo</h2>
+    <p class="nota">Descárguelo de vez en cuando y guárdelo en otro lugar.</p>
+    <div class="acciones">
+      <a class="btn" href="/api/export.json" download>Descargar JSON (completo)</a>
+      <a class="btn" href="/api/export.csv" download>Descargar CSV (Excel)</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Sesión</h2>
+    <button class="btn danger" id="logout" type="button">Cerrar sesión</button>
+    <p class="nota" id="versionApp"></p>
+  </section>
+</main>
+
+<div class="bar" id="bar"><div class="bin">
+  <div class="t"><span id="barLbl">Total</span><b id="totBar">$0</b></div>
+  <button class="btn" id="guardar" type="button">Guardar</button>
+  <button class="btn pri" id="pdf" type="button">Generar PDF</button>
+</div></div>
+</div>
+
+<div class="sheet" id="sheet"><div class="card" role="dialog" aria-modal="true" aria-labelledby="shT">
+  <h2 id="shT">PDF listo</h2>
+  <p id="shP"></p>
+  <button class="btn pri wide" id="enviar" type="button">Enviar por WhatsApp</button>
+  <button class="btn wide" id="descargar" type="button">Descargar PDF</button>
+  <p class="nota" id="shAyuda">En el celular se abre el menú de compartir: elija WhatsApp y el contacto.</p>
+  <button class="btn wide" id="cerrar" type="button">Cerrar</button>
+</div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

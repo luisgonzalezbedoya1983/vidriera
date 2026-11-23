@@ -1,0 +1,287 @@
+// Pestaña "Cotización": formulario, ítems, totales, condiciones, formato del PDF y versiones enviadas.
+import { api, ErrorApi } from './api.js';
+import { mostrarPdf } from './compartir.js';
+import { blank, desdeServidor, estado, guardarBorrador, itemVacio, paraEnviar } from './estado.js';
+import { MES, leerPesos, m2, miles, money, numTxt, pad2, sumaItems, totalMostrado, totalPrincipal } from './formato.js';
+import { PLANTILLAS } from './pdf/index.js';
+import { conectarSugerencias } from './sugerencias.js';
+import { $, $$, arm, h, toast } from './ui.js';
+
+const pistas = new WeakMap(); // ítem -> último valor sugerido por el catálogo (no se guarda)
+let quitado = null;           // para "Deshacer" al quitar un ítem
+let alGuardar = () => {};
+
+const q = () => estado.q;
+
+function tocar() {
+  estado.dirty = true; estado.ediciones++;
+  guardarBorrador(); totales(); info();
+}
+
+export function info() {
+  const e = $('#edInfo'); const x = q();
+  const partes = [];
+  if (x.id) {
+    partes.push('Editando la cotización guardada ', h('b', {}, `N° ${numTxt(x.numero)}`));
+    if (x.proyecto) partes.push(' · ' + x.proyecto);
+    if (estado.dirty) partes.push(' · ', h('span', { class: 'aviso' }, 'cambios sin guardar'));
+  } else {
+    partes.push('Cotización nueva');
+    if (estado.dirty) partes.push(' ', h('span', { class: 'aviso' }, '· sin guardar'));
+  }
+  e.replaceChildren(...partes);
+}
+
+export function totales() {
+  const x = q();
+  $('#totBig').textContent = money(totalPrincipal(x));
+  $('#totBar').textContent = money(totalMostrado(x));
+  $('#barLbl').textContent = x.numero ? 'Total · N° ' + numTxt(x.numero) : 'Total';
+}
+
+/* ------------------------------------------------------------------ pintar */
+export function pintar() {
+  const x = q();
+  $$('[data-k]').forEach(el => { el.value = x[el.dataset.k] ?? ''; });
+  const manual = x.total_manual !== null && x.total_manual !== undefined;
+  $('#manChk').checked = manual; $('#manBox').hidden = !manual; $('#manIn').value = manual ? miles(x.total_manual) : '';
+  $('#mostrarTotal').checked = x.mostrar_total !== false;
+  pintarItems(); pintarTotalesExtra(); pintarPlantillasCond(); pintarFormato(); pintarTextos();
+  totales(); info(); cargarVersiones();
+}
+
+function pintarItems() {
+  $('#items').replaceChildren(...q().items.map((it, i) => {
+    const pista = pistas.get(it);
+    return h('div', { class: 'item', dataset: { i } },
+      h('div', { class: 'ihead' }, h('b', {}, `Ítem ${i + 1}`), h('span', { class: 'tools' },
+        h('button', { class: 'btn sm', type: 'button', dataset: { a: 'up' }, 'aria-label': 'Subir' }, '↑'),
+        h('button', { class: 'btn sm', type: 'button', dataset: { a: 'down' }, 'aria-label': 'Bajar' }, '↓'),
+        h('button', { class: 'btn sm', type: 'button', dataset: { a: 'dup' } }, 'Duplicar'),
+        h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'del' } }, 'Quitar'))),
+      h('label', {}, 'Detalle', h('textarea', { id: `det-${i}`, dataset: { f: 'detalle' }, rows: 4, maxlength: 2000, autocomplete: 'off', placeholder: 'Ventanería en aluminio ref 8025 color negro, vidrio laminado 3+3 incoloro…', value: it.detalle })),
+      h('label', {}, 'Cantidad / medidas ', h('small', {}, 'una por línea'), h('textarea', { dataset: { f: 'cantidad' }, rows: 4, maxlength: 3000, placeholder: '2.90x3.40=1', value: it.cantidad })),
+      h('button', { class: 'link', type: 'button', dataset: { a: 'm2' } }, 'Sumar m² de estas medidas'),
+      h('label', {}, 'Valor del ítem', h('input', { dataset: { f: 'valor' }, inputmode: 'numeric', autocomplete: 'off', placeholder: '0', value: miles(it.valor) })),
+      pista !== undefined && pista !== null && pista !== it.valor
+        ? h('div', { class: 'pista' }, `Último valor: ${money(pista)}`, h('button', { class: 'btn sm', type: 'button', dataset: { a: 'pista' } }, 'Usar este valor'))
+        : null,
+    );
+  }));
+}
+
+function pintarTotalesExtra() {
+  $('#totalesExtra').replaceChildren(...q().totales_extra.map((t, i) => h('div', { class: 'alt', dataset: { t: i } },
+    h('label', {}, 'Etiqueta', h('input', { dataset: { te: 'etiqueta' }, maxlength: 120, placeholder: 'TOTAL CON VIDRIO ESPEJO', value: t.etiqueta })),
+    h('label', {}, 'Valor', h('input', { dataset: { te: 'valor' }, inputmode: 'numeric', autocomplete: 'off', placeholder: '0', value: miles(t.valor) })),
+    h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'quitarTotal' } }, 'Quitar'),
+  )));
+}
+
+function pintarPlantillasCond() {
+  const plantillas = estado.cfg.plantillas_condiciones || [];
+  $('#plantillasCond').replaceChildren(...plantillas.map((p, i) =>
+    h('button', { class: 'btn sm', type: 'button', dataset: { p: i } }, 'Aplicar: ' + p.nombre)));
+}
+
+function pintarFormato() {
+  const x = q(), cfg = estado.cfg;
+  const sel = $('#plantillaPdf');
+  sel.replaceChildren(
+    h('option', { value: '' }, `La de Ajustes (${PLANTILLAS[cfg.plantilla_pdf]?.nombre || cfg.plantilla_pdf})`),
+    ...Object.entries(PLANTILLAS).map(([k, p]) => h('option', { value: k }, p.nombre)));
+  sel.value = x.plantilla_pdf || '';
+  const dias = $('#diasValidez');
+  dias.placeholder = String(cfg.dias_validez);
+  dias.value = x.dias_validez ?? '';
+}
+
+function pintarTextos() {
+  const x = q(), cfg = estado.cfg;
+  $('#textosCot').replaceChildren(...estado.esquema.map(c => h('label', {},
+    c.etiqueta, c.grupo === 'profesional' ? h('small', {}, ' (plantilla profesional)') : null,
+    h('input', { dataset: { tx: c.clave }, maxlength: Math.min(c.maximo, 300), placeholder: cfg.textos[c.clave] ?? c.por_defecto, value: x.textos[c.clave] ?? '' }))));
+  const n = Object.keys(x.textos).length;
+  $('#textosBox summary').textContent = 'Personalizar textos de esta cotización' + (n ? ` (${n} cambiado${n > 1 ? 's' : ''})` : '');
+}
+
+/* ------------------------------------------------------------------ versiones */
+export async function cargarVersiones() {
+  const x = q();
+  const card = $('#versionesCard');
+  if (!x.id) { card.hidden = true; return; }
+  const id = x.id;
+  try {
+    const vs = await api('GET', `/api/cotizaciones/${id}/versiones`);
+    if (q().id !== id) return;
+    card.hidden = !vs.length;
+    $('#versiones').replaceChildren(...vs.map(v => {
+      const f = new Date(v.creada_en); // hora local del celular
+      const fecha = `${f.getDate()} ${MES[f.getMonth()]} ${f.getFullYear()}, ${pad2(f.getHours())}:${pad2(f.getMinutes())}`;
+      return h('div', { class: 'ver' },
+        h('div', {}, h('b', {}, `Versión ${v.numero} · ${money(v.total)}`), `${fecha} · ${PLANTILLAS[v.plantilla]?.nombre || v.plantilla}`),
+        h('button', { class: 'btn sm', type: 'button', dataset: { v: v.id } }, 'Descargar'));
+    }));
+  } catch (e) { card.hidden = true; }
+}
+
+/* ------------------------------------------------------------------ guardar y PDF */
+export async function guardar({ silencioso = false } = {}) {
+  const x = q();
+  const incompleto = x.totales_extra.find(t => !t.etiqueta.trim() || t.valor === null);
+  if (incompleto) { toast('Complete la etiqueta y el valor de cada total alternativo (o quítelo).', 4000); return false; }
+  if (x.mostrar_total === false && !x.totales_extra.length) { toast('Si oculta la fila TOTAL, agregue al menos un total alternativo.', 4000); return false; }
+  const antes = estado.ediciones;
+  try {
+    const r = x.id
+      ? await api('PUT', `/api/cotizaciones/${x.id}`, { ...paraEnviar(x), version: x.version })
+      : await api('POST', '/api/cotizaciones', paraEnviar(x));
+    Object.assign(x, { id: r.id, numero: r.numero, version: r.version, envios: r.envios });
+    if (estado.ediciones === antes) estado.dirty = false;
+    guardarBorrador(); info(); totales();
+    if (!silencioso) toast(`Guardada como N° ${numTxt(r.numero)}`);
+    alGuardar();
+    return true;
+  } catch (err) {
+    toast(err instanceof ErrorApi ? err.message : 'No se pudo guardar. Revise la conexión e intente de nuevo.', err.estado === 409 ? 8000 : 4500);
+    return false;
+  }
+}
+
+async function generarPdf(b) {
+  const x = q();
+  if (b.disabled) return;
+  if (!x.items.some(i => i.detalle.trim() || i.cantidad.trim() || i.valor !== null)) { toast('Agregue al menos un ítem'); return; }
+  b.disabled = true; b.textContent = 'Generando…';
+  try {
+    if (estado.dirty || !x.id) { if (!(await guardar({ silencioso: true }))) return; }
+    const v = await api('POST', `/api/cotizaciones/${x.id}/versiones`);
+    x.envios = v.numero; guardarBorrador();
+    await mostrarPdf(v);
+    cargarVersiones(); alGuardar();
+  } catch (err) {
+    console.error(err);
+    toast(err instanceof ErrorApi ? err.message : 'No se pudo generar el PDF', 4500);
+  } finally {
+    b.disabled = false; b.textContent = 'Generar PDF';
+  }
+}
+
+/* ------------------------------------------------------------------ abrir / nueva */
+export function abrir(nueva, { sucia = false } = {}) {
+  estado.q = nueva; estado.dirty = sucia; guardarBorrador(); pintar(); scrollTo(0, 0);
+}
+
+export function abrirDelServidor(c) { abrir(desdeServidor(c)); }
+
+/* ------------------------------------------------------------------ eventos */
+export function iniciarEditor({ onGuardar }) {
+  alGuardar = onGuardar || alGuardar;
+  const ed = $('#vEd');
+
+  ed.addEventListener('input', e => {
+    const el = e.target, x = q();
+    if (el.dataset.k) { x[el.dataset.k] = el.value; tocar(); return; }
+    if (el.dataset.f) {
+      const it = x.items[+el.closest('.item').dataset.i];
+      it[el.dataset.f] = el.dataset.f === 'valor' ? leerPesos(el.value) : el.value;
+      tocar(); return;
+    }
+    if (el.dataset.te) {
+      const t = x.totales_extra[+el.closest('.alt').dataset.t];
+      t[el.dataset.te] = el.dataset.te === 'valor' ? leerPesos(el.value) : el.value;
+      tocar(); return;
+    }
+    if (el.dataset.tx) {
+      const clave = el.dataset.tx, v = el.value;
+      if (!v || v === estado.cfg.textos[clave]) delete x.textos[clave]; else x.textos[clave] = v;
+      tocar(); return;
+    }
+    if (el.id === 'manIn') { x.total_manual = leerPesos(el.value); tocar(); return; }
+    if (el.id === 'diasValidez') { const n = parseInt(el.value, 10); x.dias_validez = n >= 1 && n <= 365 ? n : null; tocar(); }
+  });
+  ed.addEventListener('focusout', e => {
+    const el = e.target;
+    if (el.dataset.f === 'valor' || el.dataset.te === 'valor' || el.id === 'manIn') el.value = miles(leerPesos(el.value));
+    if (el.dataset.tx) pintarTextosResumen();
+  });
+  ed.addEventListener('change', e => {
+    const el = e.target, x = q();
+    if (el.id === 'manChk') {
+      $('#manBox').hidden = !el.checked;
+      x.total_manual = el.checked ? sumaItems(x.items) : null;
+      $('#manIn').value = miles(x.total_manual); tocar();
+    } else if (el.id === 'mostrarTotal') {
+      x.mostrar_total = el.checked; tocar();
+      if (!el.checked && !x.totales_extra.length) toast('Agregue un total alternativo: el PDF necesita al menos un total.', 4000);
+    } else if (el.id === 'plantillaPdf') { x.plantilla_pdf = el.value || null; tocar(); }
+  });
+
+  $('#items').addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    const i = +b.closest('.item').dataset.i, a = b.dataset.a, it = q().items;
+    if (a === 'up' && i > 0) [it[i - 1], it[i]] = [it[i], it[i - 1]];
+    else if (a === 'down' && i < it.length - 1) [it[i + 1], it[i]] = [it[i], it[i + 1]];
+    else if (a === 'dup') it.splice(i + 1, 0, structuredClone(it[i]));
+    else if (a === 'del') {
+      quitado = { i, v: it[i] }; it.splice(i, 1); if (!it.length) it.push(itemVacio());
+      toast('Ítem quitado', 5000, { texto: 'Deshacer', fn: () => { if (quitado) { q().items.splice(quitado.i, 0, quitado.v); quitado = null; pintarItems(); tocar(); } } });
+    } else if (a === 'm2') {
+      const r = m2(it[i].cantidad);
+      if (!r.n) { toast('No encontré medidas tipo 2.90x3.40'); return; }
+      it[i].cantidad = it[i].cantidad.replace(/\s+$/, '') + '\n' + r.s.toFixed(2) + ' m²';
+      toast(`Suma: ${r.s.toFixed(2)} m² (${r.n} medidas). Revise si alguna está en cm.`, 4000);
+    } else if (a === 'pista') { it[i].valor = pistas.get(it[i]); pistas.delete(it[i]); }
+    else return;
+    pintarItems(); tocar();
+  });
+
+  conectarSugerencias($('#items'), (textarea, producto) => {
+    const it = q().items[+textarea.closest('.item').dataset.i];
+    it.detalle = producto.texto;
+    if (producto.ultimo_valor !== null) pistas.set(it, producto.ultimo_valor); else pistas.delete(it);
+    pintarItems(); tocar();
+    const nuevo = $(`#${textarea.id}`); if (nuevo) { nuevo.focus(); nuevo.setSelectionRange(nuevo.value.length, nuevo.value.length); }
+  });
+
+  $('#add').addEventListener('click', () => {
+    q().items.push(itemVacio()); pintarItems(); tocar();
+    const l = $$('#items .item').pop(); l.scrollIntoView({ behavior: 'smooth', block: 'center' }); l.querySelector('textarea').focus({ preventScroll: true });
+  });
+  $('#addTotal').addEventListener('click', () => {
+    q().totales_extra.push({ etiqueta: '', valor: null }); pintarTotalesExtra(); tocar();
+    $$('#totalesExtra .alt input').at(-2).focus();
+  });
+  $('#totalesExtra').addEventListener('click', e => {
+    const b = e.target.closest('[data-a="quitarTotal"]'); if (!b) return;
+    q().totales_extra.splice(+b.closest('.alt').dataset.t, 1); pintarTotalesExtra(); tocar();
+  });
+  $('#plantillasCond').addEventListener('click', e => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    const p = estado.cfg.plantillas_condiciones[+b.dataset.p], x = q();
+    const antes = { condiciones: x.condiciones, dias: x.dias_validez };
+    x.condiciones = p.texto; if (p.dias_validez) x.dias_validez = p.dias_validez;
+    $('[data-k="condiciones"]').value = x.condiciones; pintarFormato(); tocar();
+    toast(`Condiciones: ${p.nombre}`, 5000, { texto: 'Deshacer', fn: () => { x.condiciones = antes.condiciones; x.dias_validez = antes.dias; $('[data-k="condiciones"]').value = x.condiciones; pintarFormato(); tocar(); } });
+  });
+  $('#textosReset').addEventListener('click', () => { q().textos = {}; pintarTextos(); tocar(); toast('Se usan los textos estándar'); });
+  $('#versiones').addEventListener('click', async e => {
+    const b = e.target.closest('[data-v]'); if (!b || b.disabled) return;
+    b.disabled = true;
+    try { await mostrarPdf(await api('GET', `/api/cotizaciones/${q().id}/versiones/${b.dataset.v}`)); }
+    catch (err) { toast(err instanceof ErrorApi ? err.message : 'No se pudo generar el PDF'); }
+    finally { b.disabled = false; }
+  });
+  $('#nueva').addEventListener('click', e => {
+    const go = () => { abrir(blank()); toast('Cotización nueva'); };
+    estado.dirty ? arm(e.target, go, '¿Descartar cambios?') : go();
+  });
+  $('#guardar').addEventListener('click', () => guardar());
+  $('#pdf').addEventListener('click', e => generarPdf(e.currentTarget));
+}
+
+function pintarTextosResumen() {
+  const n = Object.keys(q().textos).length;
+  $('#textosBox summary').textContent = 'Personalizar textos de esta cotización' + (n ? ` (${n} cambiado${n > 1 ? 's' : ''})` : '');
+}
+

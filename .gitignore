@@ -1,0 +1,32 @@
+# Cotizaciones reales de clientes (datos personales): nunca al repositorio
+/*.pdf
+
+# Entorno y secretos
+.venv/
+.env
+.env.*
+!.env.example
+
+# Base de datos local y respaldos
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+respaldo*.json
+
+# Cachés y artefactos
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# Sistema
+.DS_Store
