@@ -88,8 +88,11 @@ async function cargarEmpresas() {
       h('div', {}, h('div', { class: 'n' }, e.nombre, e.activa ? null : h('span', { class: 'etq' }, 'inactiva')),
         h('div', { class: 'm' }, `${e.slug} · ${e.usuarios} usuario${e.usuarios === 1 ? '' : 's'}${e.id === propia ? ' · su empresa' : ''}`)),
       h('div', {}),
-      e.id === propia ? null : h('div', { class: 'a' },
-        h('button', { class: 'btn sm' + (e.activa ? ' danger' : ''), type: 'button', dataset: { a: 'activa' } }, e.activa ? 'Desactivar' : 'Activar')))));
+      h('div', { class: 'a' },
+        h('label', { class: 'limite' }, 'Lecturas de fotos al mes',
+          h('input', { type: 'number', min: 0, max: 10000, inputmode: 'numeric', dataset: { limite: '1' }, placeholder: 'por defecto', value: e.lecturas_limite_mensual ?? '' })),
+        h('button', { class: 'btn sm', type: 'button', dataset: { a: 'limite' } }, 'Guardar límite'),
+        e.id === propia ? null : h('button', { class: 'btn sm' + (e.activa ? ' danger' : ''), type: 'button', dataset: { a: 'activa' } }, e.activa ? 'Desactivar' : 'Activar')))));
     $('#listaEmpresas').empresas = empresas;
   } catch (err) { if (err.estado !== 401) toast(mensaje(err, 'No se pudieron cargar las empresas')); }
 }
@@ -221,7 +224,18 @@ export function iniciarAjustes({ onCerrarSesion }) {
       cargarEmpresas();
     } catch (err) { toast(mensaje(err, 'No se pudo crear la empresa'), 5000); }
   });
-  $('#listaEmpresas').addEventListener('click', e => {
+  $('#listaEmpresas').addEventListener('click', async e => {
+    const lim = e.target.closest('[data-a="limite"]');
+    if (lim) {
+      const fila = lim.closest('[data-id]');
+      const em = ($('#listaEmpresas').empresas || []).find(x => x.id === +fila.dataset.id); if (!em) return;
+      const v = fila.querySelector('[data-limite]').value.trim();
+      try {
+        await api('PUT', `/api/admin/empresas/${em.id}`, { nombre: em.nombre, slug: em.slug, activa: em.activa, lecturas_limite_mensual: v === '' ? null : parseInt(v, 10) });
+        toast('Límite de lecturas guardado'); cargarEmpresas();
+      } catch (err) { toast(mensaje(err, 'No se pudo guardar el límite'), 5000); }
+      return;
+    }
     const b = e.target.closest('[data-a="activa"]'); if (!b) return;
     const em = ($('#listaEmpresas').empresas || []).find(x => x.id === +b.closest('[data-id]').dataset.id); if (!em) return;
     arm(b, async () => {

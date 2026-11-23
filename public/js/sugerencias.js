@@ -45,7 +45,7 @@ function mostrar(textarea, productos) {
     h('span', { class: 'sug-t' }, p.favorito ? '★ ' + p.texto : p.texto),
     h('span', { class: 'sug-m' }, [
       p.veces_usado ? `Usado ${p.veces_usado} ${p.veces_usado === 1 ? 'vez' : 'veces'}` : 'Del catálogo',
-      p.ultimo_valor !== null ? ` · último valor: ${money(p.ultimo_valor)}` : '',
+      p.precio_base !== null ? ` · precio base: ${money(p.precio_base)}` : p.ultimo_valor !== null ? ` · último valor: ${money(p.ultimo_valor)}` : '',
     ].join('')))));
   textarea.setAttribute('aria-controls', id);
   textarea.setAttribute('aria-expanded', 'true');

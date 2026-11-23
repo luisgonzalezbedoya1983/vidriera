@@ -34,3 +34,18 @@ export async function subirArchivo(ruta, archivo) {
   }
   return datos;
 }
+
+/** Envía un formulario multipart (archivo). El navegador pone el Content-Type con su separador. */
+export async function subirFormulario(ruta, formulario) {
+  let r;
+  try { r = await fetch(ruta, { method: 'POST', body: formulario, headers: { Accept: 'application/json' }, credentials: 'same-origin' }); }
+  catch (e) { throw new ErrorApi(0, 'sin_conexion', 'No hay conexión. Revise el internet e intente de nuevo.'); }
+  let datos = null;
+  try { datos = await r.json(); } catch (e) { /* sin JSON */ }
+  if (!r.ok) {
+    const err = (datos && datos.error) || {};
+    if (r.status === 401) window.dispatchEvent(new CustomEvent('sesion-expirada'));
+    throw new ErrorApi(r.status, err.codigo || 'error', err.mensaje || 'No se pudo enviar el archivo.');
+  }
+  return datos;
+}

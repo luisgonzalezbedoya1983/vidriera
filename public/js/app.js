@@ -5,6 +5,7 @@ import { cargarCatalogo, iniciarCatalogo } from './catalogo.js';
 import { iniciarHoja, limpiarImagenes } from './compartir.js';
 import { blank, descartarBorrador, estado, leerBorrador, LS } from './estado.js';
 import { iniciarEditor, pintar } from './editor.js';
+import { cargarConfigLecturas, iniciarLecturas, limpiarLecturas } from './lecturas.js';
 import { actualizarContador, cargarLista, iniciarLista } from './lista.js';
 import { mostrarCambioObligatorio, mostrarLogin } from './login.js';
 import { $, $$, alMostrarVista, toast, vista } from './ui.js';
@@ -41,18 +42,18 @@ async function entrar(sesion) {
   if (!iniciado) {
     iniciado = true;
     iniciarEditor({ onGuardar: actualizarContador });
-    iniciarLista(); iniciarCatalogo(); iniciarHoja();
+    iniciarLista(); iniciarCatalogo(); iniciarHoja(); iniciarLecturas();
     iniciarAjustes({ onCerrarSesion: salir });
     $('#tEd').addEventListener('click', () => vista('ed'));
     $('#tLi').addEventListener('click', () => vista('li'));
     $('#tCa').addEventListener('click', () => vista('ca'));
     $('#tAj').addEventListener('click', () => vista($('#vAj').hidden ? 'aj' : 'ed'));
     alMostrarVista('li', cargarLista);
-    alMostrarVista('ca', cargarCatalogo);
+    alMostrarVista('ca', () => { cargarCatalogo(); cargarConfigLecturas(); });
     alMostrarVista('aj', pintarAjustes);
   }
   aplicarRol();
-  pintar(); actualizarContador();
+  pintar(); actualizarContador(); cargarConfigLecturas();
   $('#app').hidden = false; $('#vLogin').hidden = true; $('#vCambio').hidden = true;
   vista('ed');
 }
@@ -61,7 +62,7 @@ async function salir() {
   descartarBorrador(); // el borrador puede tener datos del cliente: no se deja en el equipo
   try { await api('POST', '/api/logout'); } catch (e) { /* la sesión ya no era válida */ }
   estado.q = null; estado.sesion = null; estado.cfg = null;
-  limpiarImagenes();
+  limpiarImagenes(); limpiarLecturas();
   $('#lista').replaceChildren(); $('#listaCat').replaceChildren(); $('#cnt').textContent = '';
   mostrarLogin(entrar);
 }
