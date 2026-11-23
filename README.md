@@ -35,7 +35,10 @@ con git en [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Borrador local (no se pierde lo escrito si se cierra el navegador) con aviso de "cambios sin guardar".
 - Compartir con `navigator.share` (WhatsApp) o descargar. Nombre: `COTIZACION_<PROYECTO>_<NNN>.pdf`.
 - PWA instalable; modo claro/oscuro; respaldo en JSON (completo) y CSV (Excel).
-- Acceso con una sola contraseña del negocio.
+- **Multiempresa:** cada empresa (vidriería) tiene sus usuarios, cotizaciones, catálogo, configuración,
+  consecutivo, logo y firma, totalmente aislados. Roles: superadministrador (plataforma), administrador
+  (todo en su empresa) y vendedor (cotizaciones y catálogo).
+- Usuarios con contraseña propia (argon2id), contraseña temporal que se cambia al primer ingreso.
 
 ## Desarrollo local
 
@@ -48,7 +51,27 @@ make dev            # http://127.0.0.1:8000  (crea .env desde .env.example la pr
 ```
 
 `make dev` usa `./data/cotizaciones.db` (ver `DATABASE_URL` en `.env`) y `COOKIE_SECURE=false`
-porque en local no hay HTTPS. La contraseña de desarrollo está en `.env` (`APP_PASSWORD`).
+porque en local no hay HTTPS.
+
+> Ojo: `make dev` recarga el código al guardar y **aplica las migraciones pendientes a `./data`** al
+> recargar. Si cambia de rama con una migración nueva, haga antes una copia de `./data`.
+
+### Usuarios en local
+
+La primera vez (o con una base nueva) cree una empresa y sus usuarios con la CLI. La empresa
+"Aluvidrios del Eje" (slug `aluvidrios`) ya existe: la crea la migración 0003.
+
+```bash
+make crear-empresa nombre="Pruebas Luis" slug=pruebas
+make crear-usuario empresa=pruebas usuario=luis nombre="Luis" rol=superadmin
+make crear-usuario empresa=aluvidrios usuario=mauricio nombre="Mauricio González" rol=admin
+make listar
+make restablecer-password usuario=mauricio
+```
+
+Cada `crear-usuario` imprime **una sola vez** una contraseña temporal; al entrar, la app pide cambiarla
+(mínimo 10 caracteres, distinta del usuario). Para fijar la contraseña desde un gestor de contraseñas:
+`echo 'la-clave' | .venv/bin/python -m app.cli crear-usuario ... --password-stdin`.
 
 | Comando | Qué hace |
 |---|---|
@@ -62,7 +85,8 @@ porque en local no hay HTTPS. La contraseña de desarrollo está en `.env` (`APP
 | `make revision m="..."` | Crea una migración nueva (autogenerada desde los modelos) |
 | `make hooks` | Instala los ganchos de pre-commit |
 | `make iconos` | Regenera los íconos de la PWA desde el logo (Pillow) |
-| `make pdf doc=... out=...` | Genera un PDF sin navegador (JavaScriptCore de macOS) desde un documento JSON |
+| `make pdf doc=... out=... [logo=... firma=...]` | Genera un PDF sin navegador (JavaScriptCore de macOS) desde un documento JSON |
+| `make crear-empresa`, `make crear-usuario`, `make listar`, `make restablecer-password` | CLI de operación (ver "Usuarios en local") |
 
 ### Dependencias y bloqueo de versiones
 
@@ -74,7 +98,7 @@ porque en local no hay HTTPS. La contraseña de desarrollo está en `.env` (`APP
   `requirements.lock`; `make install` instala `requirements-dev.lock`.
 - Para actualizar una dependencia: cambie el rango en `pyproject.toml`, ejecute `make lock`,
   `make install`, `make lint test` y haga commit de los tres archivos.
-- Se comprobó que las 26 dependencias de producción tienen *wheel* para Linux x86_64 con CPython 3.15.
+- Se comprobó que las 30 dependencias de producción tienen *wheel* para Linux x86_64 con CPython 3.15.
 
 ### pre-commit (opcional)
 
@@ -109,10 +133,10 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
    fly volumes create datos --size 1 --region iad
    ```
 
-3. **Guardar los secretos** (la contraseña del negocio y la llave de las sesiones):
+3. **Guardar el secreto** de las sesiones (ya no hay contraseña única: cada persona tiene su usuario):
 
    ```bash
-   fly secrets set APP_PASSWORD='una-clave-larga-y-facil-de-recordar' SESSION_SECRET=$(openssl rand -hex 32)
+   fly secrets set SESSION_SECRET=$(openssl rand -hex 32)
    ```
 
 4. **Desplegar** (una sola máquina: SQLite no se replica):
@@ -124,7 +148,17 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
 
    Las migraciones de la base de datos se aplican solas al arrancar. Abra `https://<su-app>.fly.dev`.
 
-5. **Operación diaria**
+5. **Crear los usuarios** con la CLI dentro de la máquina (imprime la contraseña temporal una vez):
+
+   ```bash
+   fly ssh console -C "python -m app.cli crear-usuario --empresa aluvidrios --usuario mauricio --nombre 'Mauricio González' --rol admin"
+   fly ssh console -C "python -m app.cli listar"
+   ```
+
+   La imagen tiene `PYTHONPATH=/app` y el Python del entorno virtual en el `PATH`; si la CLI se ejecuta
+   como root, baja sola al usuario `app` para no dejar archivos de la base con otro dueño.
+
+6. **Operación diaria**
 
    - Ver logs: `fly logs`
    - Estado y versión: `curl https://<su-app>.fly.dev/healthz`
@@ -152,11 +186,10 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
      fly machine restart
      ```
 
-   - **Cambiar la contraseña** (cierra todas las sesiones abiertas):
-
-     ```bash
-     fly secrets set APP_PASSWORD='la-nueva-clave'
-     ```
+   - **Contraseñas:** cada usuario la cambia en Ajustes → Mi cuenta. Un administrador restablece las de
+     su empresa en Ajustes → Usuarios. Si nadie puede entrar:
+     `fly ssh console -C "python -m app.cli restablecer-password --usuario mauricio"`.
+     Cambiar o restablecer una contraseña cierra las sesiones abiertas de ese usuario.
 
    - **Respaldo JSON/CSV:** en la app, Ajustes → Respaldo. Las instantáneas automáticas del volumen
      dependen de la configuración de Fly (por defecto diarias y con retención limitada; revíselas con
@@ -165,6 +198,36 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
 
 La máquina se apaga sola cuando no hay tráfico (`auto_stop_machines = "stop"`) y arranca con la
 primera visita (tarda unos segundos).
+
+## Actualizar producción a 0.2.0 (usuarios y empresas)
+
+La 0.2.0 cambia el esquema de la base (migración 0003): todos los datos actuales pasan a la empresa
+"Aluvidrios del Eje" y desaparece `APP_PASSWORD`. Después del despliegue **nadie puede entrar hasta que
+se creen los usuarios con la CLI**. Pasos exactos, en orden:
+
+```bash
+# 1. Respaldo consistente de la base de producción (antes de desplegar).
+#    Si la máquina está apagada, despiértela primero (fly ssh no la enciende):
+curl -s https://cotizaciones-aluvidrios.fly.dev/healthz
+fly ssh console -C "python -c \"import sqlite3; o=sqlite3.connect('/data/cotizaciones.db'); d=sqlite3.connect('/data/respaldo-antes-0.2.0.db'); o.backup(d); d.close()\""
+fly ssh sftp get /data/respaldo-antes-0.2.0.db ./respaldo-antes-0.2.0.db
+
+# 2. Desplegar (la migración 0003 se aplica sola al arrancar)
+fly deploy --ha=false
+fly logs   # debe decir "Running upgrade 0002 -> 0003" y "Aplicación lista"
+
+# 3. Usuarios (cada comando imprime UNA vez la contraseña temporal)
+fly ssh console -C "python -m app.cli crear-empresa --nombre 'Pruebas Luis' --slug pruebas"
+fly ssh console -C "python -m app.cli crear-usuario --empresa pruebas --usuario luis --nombre 'Luis' --rol superadmin"
+fly ssh console -C "python -m app.cli crear-usuario --empresa aluvidrios --usuario mauricio --nombre 'Mauricio González' --rol admin"
+
+# 4. Verificar
+fly ssh console -C "python -m app.cli listar"
+curl https://cotizaciones-aluvidrios.fly.dev/healthz     # {"estado":"ok","version":"0.2.0"}
+fly secrets unset APP_PASSWORD                            # ya no se usa
+```
+
+Si algo sale mal: restaure `respaldo-antes-0.2.0.db` (ver "Restaurar" arriba) y despliegue la v0.1.1.
 
 ## Cómo agregar un módulo nuevo (ejemplo: clientes)
 
@@ -185,6 +248,7 @@ app/modules/clientes/
    class Cliente(ConMarcasDeTiempo, Base):
        __tablename__ = "clientes"
        id: Mapped[int] = mapped_column(primary_key=True)
+       empresa_id: Mapped[int] = mapped_column(ForeignKey("empresas.id", ondelete="RESTRICT"), index=True)
        nombre: Mapped[str] = mapped_column(String(150))
        cedula: Mapped[str] = mapped_column(String(30), default="", index=True)
        busqueda: Mapped[str] = mapped_column(Text, default="")  # normalizar(...) para buscar sin tildes
@@ -197,11 +261,20 @@ app/modules/clientes/
    ondelete="SET NULL"), nullable=True))` (con `batch_alter_table` en SQLite; Alembic ya está en modo batch)
    y en `Cotizacion`: `cliente_id: Mapped[int | None] = mapped_column(ForeignKey("clientes.id"))`.
    Los campos de texto `cliente`, `empresa`, `cedula` se conservan: son lo que se imprimió.
-4. **Repositorio, servicio y esquemas** siguiendo `app/modules/catalogo/` como ejemplo.
-5. **Router**: `router = APIRouter(prefix="/clientes", tags=["clientes"])` y agréguelo a `MODULOS` en
-   `app/api.py`. Queda protegido por sesión automáticamente (la prueba
-   `test_todas_las_rutas_api_exigen_sesion` lo verifica).
-6. **Pruebas** en `tests/test_clientes.py` con los fixtures `cliente` (sesión iniciada) y `anonimo`.
+   **Multiempresa (obligatorio):** toda tabla de dominio lleva `empresa_id` NOT NULL con FK a `empresas`
+   e índice; las restricciones únicas van con `empresa_id` (p. ej. `UniqueConstraint("empresa_id", "cedula")`).
+4. **Repositorio:** herede de `RepositorioEmpresa` (`app/shared/repositorio.py`) y filtre TODA consulta con
+   `self._de_empresa(Cliente)`; al agregar, ponga `cliente.empresa_id = self.empresa_id`. Nunca use
+   `db.get(Cliente, id)` (no filtra la empresa). Agregue la clase a `test_repositorios_de_dominio_filtran_por_empresa`.
+   **Servicio y esquemas** siguiendo `app/modules/catalogo/` como ejemplo; el servicio recibe `empresa_id`
+   (o el `ContextoActual`) y construye su repositorio con él. Un recurso de otra empresa responde 404.
+5. **Router**: `router = APIRouter(prefix="/clientes", tags=["clientes"])`; la dependencia del servicio
+   recibe `ctx: Contexto` y pasa `ctx.empresa_id`. Permisos por rol con `dependencies=[Depends(solo_admin)]`
+   donde corresponda. Agréguelo a `MODULOS` en `app/api.py`: queda protegido por sesión automáticamente
+   (`test_todas_las_rutas_api_exigen_sesion`) y la prueba de aislamiento (`tests/test_aislamiento.py`)
+   falla hasta que agregue sus rutas con `{id}` a la tabla de cuerpos.
+6. **Pruebas** en `tests/test_clientes.py` con los fixtures `cliente` (admin de Aluvidrios), `otra_empresa`
+   (admin de una segunda empresa) y `anonimo`.
 7. **Frontend:** un módulo `public/js/clientes.js` y su sección en `index.html`; agregue los archivos
    a la lista de `public/sw.js`.
 8. Si otro módulo necesita clientes (p. ej. cotizaciones), llame al **servicio** de clientes desde el
@@ -212,17 +285,20 @@ app/modules/clientes/
 ```
 app/
   main.py              create_app(): middlewares, rutas, estáticos y migraciones al arrancar
+  cli.py               CLI de operación (empresas y usuarios)
   api.py               registro de módulos (todo lo registrado exige sesión)
   modelos.py           registro de modelos para Alembic
   core/                config, db (SQLite/PG), seguridad, errores, middlewares, límite de intentos, versión
   shared/              base de modelos, dinero, texto, fechas, paginación, secuencias
   modules/
-    auth/              login, logout, sesión, versión
+    auth/              login, logout, sesión, cambio de contraseña, ContextoActual y roles
+    empresas/          empresas (plataforma), logo y firma por empresa, semillas de Aluvidrios
+    usuarios/          usuarios de cada empresa
     cotizaciones/      modelos, esquemas, cálculos, documento PDF, repositorio, servicio, router
     configuracion/     datos del negocio, textos del PDF, plantillas de condiciones
     catalogo/          catálogo de productos que se alimenta solo
     exportacion/       respaldo JSON y CSV
-migrations/            Alembic (0001 inicial, 0002 catálogo con semilla)
+migrations/            Alembic (0001 inicial, 0002 catálogo con semilla, 0003 multiempresa)
 public/                index.html, css/, js/ (módulos ES), js/pdf/ (plantillas), img/, fonts/, vendor/
 scripts/               arranque del contenedor, lock, íconos, generar PDF sin navegador
 tests/                 pruebas de API y unitarias

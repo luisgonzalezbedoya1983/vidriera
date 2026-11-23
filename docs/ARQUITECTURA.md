@@ -129,6 +129,8 @@ nunca de su repositorio.
 
 ## ADR-012 · Autenticación: una contraseña del negocio
 
+> **Reemplazado** en la 0.2.0 por ADR-019 (usuarios con argon2id) y ADR-021 (retiro de APP_PASSWORD).
+
 - **Decisión:** `APP_PASSWORD` (secreto de Fly) comparada en tiempo constante (`hmac.compare_digest` sobre
   SHA-256, así ni la longitud se filtra). Sesión = cookie `sesion` firmada con itsdangerous y
   `SESSION_SECRET`: `HttpOnly`, `Secure` (configurable con `COOKIE_SECURE` para desarrollo),
@@ -181,3 +183,81 @@ nunca de su repositorio.
   tráfico suele pasar por Miami.
 - **Consecuencias:** la máquina y el volumen quedan atados a `iad`. Para cambiar de región hay que crear un
   volumen nuevo en la otra región y restaurar la base desde un respaldo.
+
+## ADR-018 · Multiempresa con aislamiento en la arquitectura
+
+- **Contexto:** se quiere un usuario de pruebas sin tocar los datos de Aluvidrios y, después, vender la app
+  a otras vidrierías.
+- **Decisión:** una sola base con `empresa_id` NOT NULL (FK a `empresas`, índice) en TODAS las tablas de
+  dominio, incluidas las hijas (ítems, totales, versiones), y restricciones únicas por empresa
+  (`(empresa_id, numero)`, `(empresa_id, clave)`; configuración y secuencias con PK por empresa).
+  El aislamiento no depende de acordarse de filtrar en cada consulta:
+  - la dependencia `contexto_actual` (todas las rutas de /api) entrega `ContextoActual` (usuario,
+    `empresa_id`, rol) sacado de la sesión;
+  - los servicios reciben el contexto y construyen repositorios que heredan de `RepositorioEmpresa`,
+    que exige `empresa_id` y filtra cada consulta (`_de_empresa`); no hay `db.get()` en repositorios de
+    dominio (una prueba de arquitectura lo revisa);
+  - un recurso de otra empresa responde **404** (no 403), para no revelar que existe;
+  - `tests/test_aislamiento.py` recorre TODAS las rutas con `{id}` (y falla si aparece una ruta nueva
+    sin cubrir) y prueba búsqueda, catálogo, sugerencias, exportación, configuración y archivos.
+- **Superadmin:** administra la plataforma (`/api/admin/empresas`) pero en datos de dominio es un usuario
+  más de SU empresa. Las rutas de plataforma no tocan cotizaciones ni catálogo de nadie.
+- **Consecutivo por empresa:** la tabla `secuencias` tiene una fila por empresa; probado con concurrencia
+  en dos empresas a la vez (cada una 1..N sin duplicados).
+- **Migración 0003:** crea la empresa 1 (Aluvidrios) y le asigna todo lo existente; mueve los datos del
+  negocio a `empresas`; carga logo y firma desde `app/modules/empresas/semillas/`. No crea usuarios
+  (las contraseñas no van en el código). En SQLite se ejecuta con `PRAGMA foreign_keys=OFF` (el modo batch
+  recrea tablas y, con las claves activas, borrar la tabla vieja dispararía los `ON DELETE CASCADE` de las
+  hijas) y al final se verifica `PRAGMA foreign_key_check`. Probada con datos (0002 → 0003 sin pérdidas,
+  consecutivo intacto) y en PostgreSQL con `alembic upgrade head --sql`. **Downgrade:** posible solo con
+  una empresa; con varias falla a propósito antes de tocar nada (no hay forma de juntar consecutivos sin
+  perder datos).
+- **Consecuencias:** una tabla nueva de dominio debe llevar `empresa_id` y un repositorio que herede de
+  `RepositorioEmpresa` (README → "Cómo agregar un módulo nuevo").
+
+## ADR-019 · Usuarios con argon2id y sesiones revocables
+
+- **Decisión:** usuarios con nombre único global (minúsculas), rol `superadmin | admin | vendedor`,
+  contraseña con **argon2id** (`argon2-cffi`, perfil de bajo consumo del RFC 9106: t=3, m=64 MiB, p=4;
+  re-hash automático si cambian los parámetros). Al iniciar sesión con un usuario inexistente se verifica
+  un hash ficticio, para que el tiempo no revele si existe; el mensaje es el mismo ("Usuario o contraseña
+  incorrectos"). Límites en memoria: 5 intentos/min por IP y 10 cada 15 min por usuario.
+- **Sesión:** cookie firmada (itsdangerous, 30 días, HttpOnly, Secure, SameSite=Lax) con `usuario_id` y
+  `sesion_version`. En cada petición se lee el usuario y su empresa: si el usuario o la empresa están
+  inactivos, o la versión no coincide, la sesión no vale. Cambiar o restablecer la contraseña y desactivar
+  al usuario suben `sesion_version`; desactivar la empresa corta a todos sus usuarios.
+- **Contraseñas temporales:** las genera el servidor (16 caracteres sin ambiguos, ~93 bits), se muestran
+  una sola vez y obligan a cambiarla: mientras tanto todo /api responde 403 `cambio_password_requerido`
+  salvo `/api/sesion`, `/api/logout` y `/api/cuenta/password`. La nueva debe tener 10+ caracteres y no ser
+  igual al usuario.
+- **Permisos** con dependencias por rol (`solo_admin`, `solo_superadmin`) en el backend; la interfaz solo
+  oculta lo que el rol no puede usar. El vendedor lee la configuración (el editor la necesita) pero no la
+  cambia; no ve usuarios ni exportación; puede agregar y editar productos del catálogo, no eliminarlos.
+  La empresa siempre conserva al menos un administrador activo; un admin no puede tocar a un superadmin.
+- **CLI** (`python -m app.cli`): crear empresas y usuarios y restablecer contraseñas sin interfaz (primer
+  despliegue, recuperación). Aplica migraciones antes y, dentro del contenedor, baja de root al usuario `app`.
+
+## ADR-020 · Logo y firma por empresa, direccionados por contenido
+
+- **Decisión:** tabla `empresa_archivos` (empresa_id, tipo, sha256, mime, ancho, alto, bytes `LargeBinary`,
+  vigente). Cada subida es una fila nueva identificada por su sha256 y **nunca se sobrescribe**; `vigente`
+  marca la que usan los PDF nuevos. El documento de cada versión guarda `logo`/`firma` como referencia
+  `{sha256, mime, ancho, alto}` (o `null`), y el navegador las pide a `/api/empresa/archivos/{sha256}`
+  (solo de la propia empresa, caché privada inmutable). Es la solución más simple que garantiza que
+  cambiar o quitar el logo después no altere versiones viejas (hay prueba).
+- Validación sin Pillow: tipo por firma de bytes (PNG/JPEG), dimensiones desde la cabecera (IHDR o SOF),
+  máximo 512 KB (el límite general de 256 KB se amplía solo para esas dos rutas).
+- **La firma ya no es pública:** salió de `public/img/` (cualquiera podía descargarla); ahora se sirve solo
+  con sesión y solo a su empresa. El logo de la app sigue público como marca (encabezado, PWA, login).
+- Una empresa sin logo o sin firma genera el PDF sin esa imagen. Las imágenes se ajustan a la caja sin
+  deformarse; si tienen la proporción original, se usa la caja exacta y el PDF de Aluvidrios sigue siendo
+  idéntico al del prototipo (verificado).
+- Las versiones creadas antes de 0003 (esquema 1) reciben en la migración la referencia al logo y la firma
+  originales (los mismos bytes, ahora semillas de la empresa 1): vuelven a dar el mismo PDF.
+
+## ADR-021 · Retiro de APP_PASSWORD
+
+- **Decisión:** se elimina la contraseña única del negocio (código, `.env.example`, README y pruebas).
+  Solo queda `SESSION_SECRET` como secreto. Las cookies de la 0.1 dejan de valer (otra sal de firma).
+- **Consecuencia operativa:** tras desplegar la 0.2.0 hay que crear los usuarios con la CLI (README →
+  "Actualizar producción a 0.2.0"); `fly secrets unset APP_PASSWORD` limpia el secreto viejo.
