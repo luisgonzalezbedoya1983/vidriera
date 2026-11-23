@@ -7,6 +7,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.2.1] - 2026-11-23
+
+### Corregido
+
+- La máquina de 256 MB se quedaba sin memoria: la CLI por `fly ssh` era terminada por el kernel (OOM)
+  y cada inicio de sesión reservaba 64 MiB para argon2. Se agrega `swap_size_mb = 512` en `fly.toml` y
+  argon2id pasa a los parámetros recomendados por OWASP (19 MiB, t=2, p=1), configurables (ADR-023).
+
 ## [0.2.0] - 2026-11-24
 
 ### Agregado

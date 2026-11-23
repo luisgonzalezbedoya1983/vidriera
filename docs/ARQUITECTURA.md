@@ -261,3 +261,13 @@ nunca de su repositorio.
   Solo queda `SESSION_SECRET` como secreto. Las cookies de la 0.1 dejan de valer (otra sal de firma).
 - **Consecuencia operativa:** tras desplegar la 0.2.0 hay que crear los usuarios con la CLI (README →
   "Actualizar producción a 0.2.0"); `fly secrets unset APP_PASSWORD` limpia el secreto viejo.
+
+## ADR-023 · Memoria en la VM de 256 MB: swap y argon2 según OWASP
+
+- **Contexto:** la VM `shared-cpu-1x` de 256 MB deja unos 210 MB útiles; uvicorn usa unos 83 MB. La CLI
+  (`python -m app.cli`) necesita otros 80 MB y el kernel la mataba (OOM, código 137). Además, argon2id con
+  64 MiB por verificación dejaba poco margen con dos inicios de sesión simultáneos.
+- **Decisión:** `swap_size_mb = 512` en `fly.toml` (en disco; no cambia la tarifa de la máquina) y argon2id
+  con los parámetros mínimos recomendados por OWASP: m = 19 MiB, t = 2, p = 1 (`ARGON2_*` configurables).
+  Los hashes guardan sus parámetros, así que hashes viejos se siguen verificando.
+- **Alternativa descartada por ahora:** subir a 512 MB de RAM, que casi duplica el costo por hora.

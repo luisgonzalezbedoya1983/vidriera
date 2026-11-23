@@ -37,10 +37,10 @@ class Settings(BaseSettings):
     login_ventana_usuario_segundos: int = Field(default=15 * 60, ge=1)
     session_max_age_dias: int = Field(default=30, ge=1)
 
-    # Argon2id (perfil de bajo consumo de memoria del RFC 9106). En pruebas se bajan para ir rápido.
-    argon2_tiempo: int = Field(default=3, ge=1)
-    argon2_memoria_kib: int = Field(default=64 * 1024, ge=8)
-    argon2_paralelismo: int = Field(default=4, ge=1)
+    # Argon2id con los parámetros mínimos de OWASP (ADR-023). En pruebas se bajan para ir rápido.
+    argon2_tiempo: int = Field(default=2, ge=1)  # OWASP: argon2id m=19 MiB, t=2, p=1
+    argon2_memoria_kib: int = Field(default=19 * 1024, ge=8)
+    argon2_paralelismo: int = Field(default=1, ge=1)
 
     run_migrations: bool = True
     public_dir: Path = RAIZ_PROYECTO / "public"
