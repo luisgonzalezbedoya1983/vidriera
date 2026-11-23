@@ -1,12 +1,12 @@
 // Service worker sencillo: guarda SOLO los archivos estáticos para abrir la app sin señal.
 // Nunca toca /api ni /healthz: los datos, el logo y la firma de cada empresa siempre vienen del servidor.
 // Estrategia: primero la red (así nunca queda una versión vieja); si no hay red, la copia guardada.
-const CACHE = 'cotizaciones-estaticos-v3';
+const CACHE = 'cotizaciones-estaticos-v4';
 const ESTATICOS = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/fonts/archivo-latin.woff2',
   '/img/logo.png', '/img/icono-192.png',
   '/js/app.js', '/js/api.js', '/js/ui.js', '/js/estado.js', '/js/formato.js', '/js/editor.js', '/js/lista.js',
-  '/js/catalogo.js', '/js/ajustes.js', '/js/login.js', '/js/compartir.js', '/js/sugerencias.js', '/js/lecturas.js',
+  '/js/catalogo.js', '/js/ajustes.js', '/js/login.js', '/js/compartir.js', '/js/sugerencias.js', '/js/lecturas.js', '/js/borrador.js',
   '/js/pdf/index.js', '/js/pdf/comun.js', '/js/pdf/clasica.js', '/js/pdf/profesional.js',
   '/vendor/pdf-lib.min.js',
 ];

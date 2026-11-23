@@ -8,9 +8,11 @@ import { conectarSugerencias } from './sugerencias.js';
 import { $, $$, arm, h, toast } from './ui.js';
 
 const pistas = new WeakMap(); // ítem -> { valor, etiqueta } sugerido por el catálogo (no se guarda)
+const revisar = new WeakMap(); // ítem leído de una factura -> { confianza, nota } hasta que la persona lo edite
 let quitado = null;           // para "Deshacer" al quitar un ítem
 let alGuardar = () => {};
 
+const DUDA = { baja: 'poco segura', media: 'con dudas' };
 const q = () => estado.q;
 
 function tocar() {
@@ -53,12 +55,14 @@ export function pintar() {
 function pintarItems() {
   $('#items').replaceChildren(...q().items.map((it, i) => {
     const pista = pistas.get(it);
-    return h('div', { class: 'item', dataset: { i } },
+    const duda = revisar.get(it);
+    return h('div', { class: 'item' + (duda ? ' revisar' : ''), dataset: { i } },
       h('div', { class: 'ihead' }, h('b', {}, `Ítem ${i + 1}`), h('span', { class: 'tools' },
         h('button', { class: 'btn sm', type: 'button', dataset: { a: 'up' }, 'aria-label': 'Subir' }, '↑'),
         h('button', { class: 'btn sm', type: 'button', dataset: { a: 'down' }, 'aria-label': 'Bajar' }, '↓'),
         h('button', { class: 'btn sm', type: 'button', dataset: { a: 'dup' } }, 'Duplicar'),
         h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'del' } }, 'Quitar'))),
+      duda ? h('p', { class: 'lec-aviso' }, `Lectura ${DUDA[duda.confianza] || 'por revisar'}${duda.nota ? ': ' + duda.nota : ''}`) : null,
       h('label', {}, 'Detalle', h('textarea', { id: `det-${i}`, dataset: { f: 'detalle' }, rows: 4, maxlength: 2000, autocomplete: 'off', placeholder: 'Ventanería en aluminio ref 8025 color negro, vidrio laminado 3+3 incoloro…', value: it.detalle })),
       h('label', {}, 'Cantidad / medidas ', h('small', {}, 'una por línea'), h('textarea', { dataset: { f: 'cantidad' }, rows: 4, maxlength: 3000, placeholder: '2.90x3.40=1', value: it.cantidad })),
       h('button', { class: 'link', type: 'button', dataset: { a: 'm2' } }, 'Sumar m² de estas medidas'),
@@ -168,8 +172,30 @@ async function generarPdf(b) {
 }
 
 /* ------------------------------------------------------------------ abrir / nueva */
-export function abrir(nueva, { sucia = false } = {}) {
-  estado.q = nueva; estado.dirty = sucia; guardarBorrador(); pintar(); scrollTo(0, 0);
+export function abrir(nueva, { sucia = false, avisos = null } = {}) {
+  estado.q = nueva; estado.dirty = sucia; estado.ediciones++;
+  pintarAvisosLectura(avisos);
+  guardarBorrador(); pintar(); scrollTo(0, 0);
+}
+
+/** Avisos de un borrador creado desde una lectura: se ven arriba y en cada ítem dudoso; no se guardan. */
+export function pintarAvisosLectura(avisos) {
+  const caja = $('#avisoLectura');
+  caja.hidden = !avisos;
+  if (!avisos) { $('#avisoLista').replaceChildren(); return; }
+  for (const a of avisos.items) { const it = q().items[a.indice]; if (it) revisar.set(it, a); }
+  const textos = [
+    ...avisos.totales, ...avisos.advertencias,
+    ...avisos.items.map(a => `Ítem ${a.indice + 1}: lectura ${DUDA[a.confianza] || 'por revisar'}${a.nota ? ' (' + a.nota + ')' : ''}.`),
+  ];
+  $('#avisoLista').replaceChildren(...(textos.length ? textos : ['Compare los datos con el documento original.']).map(t => h('li', {}, t)));
+  caja.open = true;
+}
+
+function itemRevisado(it, tarjeta) {
+  if (!revisar.delete(it) || !tarjeta) return;
+  tarjeta.classList.remove('revisar');
+  tarjeta.querySelector('.lec-aviso')?.remove();
 }
 
 export function abrirDelServidor(c) { abrir(desdeServidor(c)); }
@@ -185,6 +211,7 @@ export function iniciarEditor({ onGuardar }) {
     if (el.dataset.f) {
       const it = x.items[+el.closest('.item').dataset.i];
       it[el.dataset.f] = el.dataset.f === 'valor' ? leerPesos(el.value) : el.value;
+      itemRevisado(it, el.closest('.item'));
       tocar(); return;
     }
     if (el.dataset.te) {
@@ -239,6 +266,7 @@ export function iniciarEditor({ onGuardar }) {
   conectarSugerencias($('#items'), (textarea, producto) => {
     const it = q().items[+textarea.closest('.item').dataset.i];
     it.detalle = producto.texto;
+    itemRevisado(it, null);
     // Pista (no se rellena sola): primero el precio base; si no hay, el último valor cotizado.
     if (producto.precio_base !== null) pistas.set(it, { valor: producto.precio_base, etiqueta: 'Precio base' });
     else if (producto.ultimo_valor !== null) pistas.set(it, { valor: producto.ultimo_valor, etiqueta: 'Último valor' });
@@ -279,6 +307,7 @@ export function iniciarEditor({ onGuardar }) {
     const go = () => { abrir(blank()); toast('Cotización nueva'); };
     estado.dirty ? arm(e.target, go, '¿Descartar cambios?') : go();
   });
+  $('#avisoCerrar').addEventListener('click', () => { $('#avisoLectura').hidden = true; });
   $('#guardar').addEventListener('click', () => guardar());
   $('#pdf').addEventListener('click', e => generarPdf(e.currentTarget));
 }

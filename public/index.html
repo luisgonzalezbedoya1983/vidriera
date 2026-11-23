@@ -59,9 +59,16 @@
 
 <!-- ============================================================ cotización -->
 <main id="vEd">
+  <details class="aviso-lectura" id="avisoLectura" open hidden>
+    <summary>Creado desde una factura leída: revise antes de guardar</summary>
+    <ul id="avisoLista"></ul>
+    <button class="btn sm" id="avisoCerrar" type="button">Entendido, cerrar aviso</button>
+  </details>
   <p class="editing" id="edInfo"></p>
   <section class="card">
     <h2>Cliente <button class="btn sm" id="nueva" type="button">Nueva cotización</button></h2>
+    <button class="btn wide factura" id="desdeFactura" type="button" data-leer-borrador>🧾 Crear desde factura o cotización manual</button>
+    <p class="nota cupo" id="facturaNota" hidden></p>
     <label>Nombre del cliente (Señor)<input data-k="cliente" autocomplete="off" maxlength="150" placeholder="Arq. Diego Hernández"></label>
     <label>Empresa <small>(opcional)</small><input data-k="empresa" autocomplete="off" maxlength="150" placeholder="Constructora Ejemplo S.A.S."></label>
     <div class="row">
@@ -313,9 +320,9 @@
 </div></div>
 <!-- ============================================================ lectura desde foto o PDF -->
 <div class="sheet" id="hojaLectura"><div class="card hoja-alta" role="dialog" aria-modal="true" aria-labelledby="leT">
-  <h2 id="leT">Leer cotización desde foto <button class="btn sm" id="leCerrar" type="button">Cerrar</button></h2>
+  <h2><span id="leT">Leer cotización desde foto</span> <button class="btn sm" id="leCerrar" type="button">Cerrar</button></h2>
   <div id="leElegir">
-    <p class="nota">Tome una foto de una cotización (impresa o a mano) o elija una imagen o un PDF. Los ítems leídos se pueden revisar antes de guardarlos.</p>
+    <p class="nota" id="leExplica"></p>
     <label class="btn pri wide">📷 Tomar foto<input type="file" id="leCamara" accept="image/*" capture="environment" hidden></label>
     <label class="btn wide espacio-arriba">Elegir imagen o PDF<input type="file" id="leArchivo" accept="image/*,application/pdf" hidden></label>
     <p class="nota cupo" data-cupo></p>

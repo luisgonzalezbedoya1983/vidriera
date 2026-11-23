@@ -25,7 +25,7 @@ export function blank() {
     id: null, numero: null, cliente: '', empresa: '', cedula: '', proyecto: '',
     ciudad: c.ciudad, fecha: hoy(), intro: c.intro, condiciones: c.condiciones,
     items: [itemVacio()], total_manual: null, mostrar_total: true, totales_extra: [],
-    plantilla_pdf: null, dias_validez: null, textos: {}, version: null, envios: 0,
+    plantilla_pdf: null, dias_validez: null, textos: {}, version: null, envios: 0, lectura_id: null,
   };
 }
 
@@ -38,7 +38,7 @@ export function desdeServidor(c) {
     total_manual: c.total_manual, mostrar_total: c.mostrar_total,
     totales_extra: c.totales_extra.map(t => ({ etiqueta: t.etiqueta, valor: t.valor })),
     plantilla_pdf: c.plantilla_pdf, dias_validez: c.dias_validez, textos: { ...c.textos },
-    version: c.version, envios: c.envios,
+    version: c.version, envios: c.envios, lectura_id: c.lectura_id ?? null,
   };
 }
 
@@ -50,7 +50,7 @@ export function paraEnviar(q) {
     items: q.items.map(i => ({ detalle: i.detalle, cantidad: i.cantidad, valor: i.valor })),
     total_manual: q.total_manual, mostrar_total: q.mostrar_total,
     totales_extra: q.totales_extra.map(t => ({ etiqueta: t.etiqueta.trim(), valor: t.valor })),
-    plantilla_pdf: q.plantilla_pdf, dias_validez: q.dias_validez, textos: q.textos,
+    plantilla_pdf: q.plantilla_pdf, dias_validez: q.dias_validez, textos: q.textos, lectura_id: q.lectura_id ?? null,
   };
 }
 

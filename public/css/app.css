@@ -176,3 +176,12 @@ label.btn.pri { color: #fff; }
 .lec-existe { font-size: 13px; color: var(--mute); margin: -4px 0 8px; }
 .limite { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
 .limite input { width: 7.5em; margin: 0; min-height: 36px; padding: 6px 8px; }
+
+/* Borrador creado desde una factura leída */
+.factura { margin-bottom: 12px; border-color: var(--pri); color: var(--pri); white-space: normal; }
+.aviso-lectura { background: var(--card); border: 1px solid var(--acc); border-left-width: 5px; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; overflow-wrap: anywhere; }
+.aviso-lectura summary { color: var(--acc); }
+.aviso-lectura ul { margin: 0 0 10px; padding-left: 18px; }
+.aviso-lectura li { margin-bottom: 4px; }
+.item.revisar { border-color: var(--acc); box-shadow: inset 4px 0 0 var(--acc); }
+.item.revisar .lec-aviso { margin-top: 0; }
