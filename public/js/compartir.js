@@ -4,7 +4,6 @@ import { makePdf } from './pdf/index.js';
 import { $, toast } from './ui.js';
 
 let promesaLib = null;
-let assets = null;
 let ultimo = null;
 
 /** pdf-lib (525 KB) se carga solo cuando se va a generar el primer PDF. */
@@ -22,20 +21,29 @@ function cargarPdfLib() {
   return promesaLib;
 }
 
-async function cargarAssets() {
-  if (!assets) {
-    const leer = async ruta => { const r = await fetch(ruta); if (!r.ok) throw new Error(ruta); return new Uint8Array(await r.arrayBuffer()); };
-    const [logo, firma] = await Promise.all([leer('/img/logo.png'), leer('/img/firma.png')]);
-    assets = { logo, firma };
+const imagenes = new Map(); // sha256 -> Uint8Array (las imágenes por huella nunca cambian)
+
+/** Logo y firma que usó ESA versión (por su sha256), de la empresa del usuario. */
+async function cargarImagen(ref) {
+  if (!ref) return null;
+  if (!imagenes.has(ref.sha256)) {
+    const r = await fetch(`/api/empresa/archivos/${encodeURIComponent(ref.sha256)}`, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('No se pudo cargar el logo o la firma');
+    imagenes.set(ref.sha256, new Uint8Array(await r.arrayBuffer()));
   }
-  return assets;
+  return imagenes.get(ref.sha256);
+}
+
+async function cargarAssets(doc) {
+  const [logo, firma] = await Promise.all([cargarImagen(doc.logo), cargarImagen(doc.firma)]);
+  return { logo, firma };
 }
 
 /** Dibuja el documento (snapshot de una versión) y abre la hoja para enviarlo. */
 export async function mostrarPdf(version) {
   await cargarPdfLib();
   const doc = version.snapshot.documento;
-  const bytes = await makePdf(doc, await cargarAssets());
+  const bytes = await makePdf(doc, await cargarAssets(doc));
   const nombre = nombreArchivo(doc);
   ultimo = { nombre, blob: new Blob([bytes], { type: 'application/pdf' }) };
   $('#shT').textContent = 'PDF listo';
@@ -75,3 +83,6 @@ export function iniciarHoja() {
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.target.classList.remove('on'); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#sheet').classList.remove('on'); });
 }
+
+/** Al cerrar sesión: no deja en memoria imágenes de la empresa anterior. */
+export function limpiarImagenes() { imagenes.clear(); }

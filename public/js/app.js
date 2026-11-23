@@ -2,12 +2,12 @@
 import { aplicarTema, iniciarAjustes, pintarAjustes } from './ajustes.js';
 import { api } from './api.js';
 import { cargarCatalogo, iniciarCatalogo } from './catalogo.js';
-import { iniciarHoja } from './compartir.js';
+import { iniciarHoja, limpiarImagenes } from './compartir.js';
 import { blank, descartarBorrador, estado, leerBorrador, LS } from './estado.js';
 import { iniciarEditor, pintar } from './editor.js';
 import { actualizarContador, cargarLista, iniciarLista } from './lista.js';
-import { mostrarLogin } from './login.js';
-import { $, alMostrarVista, toast, vista } from './ui.js';
+import { mostrarCambioObligatorio, mostrarLogin } from './login.js';
+import { $, $$, alMostrarVista, toast, vista } from './ui.js';
 
 aplicarTema(LS.get('av_tema', ''));
 let iniciado = false;
@@ -23,7 +23,20 @@ async function cargarDatos() {
   else { estado.q = blank(); estado.dirty = false; }
 }
 
-async function entrar() {
+/** Muestra u oculta lo que depende del rol (el servidor igual lo hace cumplir). */
+function aplicarRol() {
+  const rol = estado.sesion.usuario.rol;
+  $$('[data-rol="admin"]').forEach(el => { el.hidden = !(rol === 'admin' || rol === 'superadmin'); });
+  $$('[data-rol="superadmin"]').forEach(el => { el.hidden = rol !== 'superadmin'; });
+  $('#quien').textContent = `${estado.sesion.empresa.nombre} · ${estado.sesion.usuario.usuario}`;
+}
+
+async function entrar(sesion) {
+  estado.sesion = sesion;
+  if (sesion.debe_cambiar_password) {
+    mostrarCambioObligatorio(sesion, { onListo: entrar, onSalir: salir });
+    return;
+  }
   await cargarDatos();
   if (!iniciado) {
     iniciado = true;
@@ -38,14 +51,18 @@ async function entrar() {
     alMostrarVista('ca', cargarCatalogo);
     alMostrarVista('aj', pintarAjustes);
   }
+  aplicarRol();
   pintar(); actualizarContador();
-  $('#app').hidden = false; $('#vLogin').hidden = true;
+  $('#app').hidden = false; $('#vLogin').hidden = true; $('#vCambio').hidden = true;
   vista('ed');
 }
 
-function salir() {
+async function salir() {
   descartarBorrador(); // el borrador puede tener datos del cliente: no se deja en el equipo
-  estado.q = null;
+  try { await api('POST', '/api/logout'); } catch (e) { /* la sesión ya no era válida */ }
+  estado.q = null; estado.sesion = null; estado.cfg = null;
+  limpiarImagenes();
+  $('#lista').replaceChildren(); $('#listaCat').replaceChildren(); $('#cnt').textContent = '';
   mostrarLogin(entrar);
 }
 
@@ -53,6 +70,9 @@ window.addEventListener('sesion-expirada', () => {
   if (!$('#vLogin').hidden) return;
   toast('Su sesión terminó. Entre de nuevo: el borrador se conserva.', 5000);
   mostrarLogin(entrar);
+});
+window.addEventListener('cambio-requerido', async () => {
+  try { await entrar(await api('GET', '/api/sesion')); } catch (e) { mostrarLogin(entrar); }
 });
 
 function conexion() { $('#st').hidden = navigator.onLine; }
@@ -65,7 +85,7 @@ if ('serviceWorker' in navigator) {
 }
 
 (async () => {
-  try { await api('GET', '/api/sesion'); await entrar(); }
+  try { await entrar(await api('GET', '/api/sesion')); }
   catch (err) {
     mostrarLogin(entrar);
     if (err.estado !== 401) $('#loginError').textContent = err.message;

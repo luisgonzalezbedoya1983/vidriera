@@ -1,5 +1,6 @@
 // Pestaña "Catálogo": buscar, editar, favorito, ocultar, eliminar y agregar productos a mano.
 import { api, ErrorApi } from './api.js';
+import { esAdmin } from './estado.js';
 import { fFecha, leerPesos, miles, money } from './formato.js';
 import { $, arm, debounce, h, toast } from './ui.js';
 
@@ -39,7 +40,7 @@ function fila(p) {
       h('button', { class: 'btn sm', type: 'button', dataset: { a: 'edit' } }, 'Editar'),
       h('button', { class: 'btn sm', type: 'button', dataset: { a: 'fav' }, 'aria-pressed': String(p.favorito) }, p.favorito ? '★ Favorito' : '☆ Favorito'),
       h('button', { class: 'btn sm', type: 'button', dataset: { a: 'hide' } }, p.oculto ? 'Mostrar en sugerencias' : 'Ocultar'),
-      h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'rm' } }, 'Eliminar')));
+      esAdmin() ? h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'rm' } }, 'Eliminar') : null));
 }
 
 function formulario(p) {
