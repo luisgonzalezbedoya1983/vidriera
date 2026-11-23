@@ -7,6 +7,22 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.4.0] - 2026-11-24
+
+### Agregado
+
+- **Crear una cotización desde una factura o cotización manual:** se lee la foto o el PDF y se abre un borrador
+  lleno en el editor, con avisos e ítems dudosos resaltados. No se guarda solo.
+- La lectura reconoce tipo y número de documento, cédula/NIT, ciudad, obra, fecha normalizada, condiciones,
+  valor unitario, cantidad numérica, subtotal, IVA, descuento y total. Prompt para letra de mano y talonarios.
+- Rastro de origen: `cotizaciones.lectura_id` y `lecturas.cotizacion_id` (migración 0005).
+- Pruebas de JavaScript del mapeo (`make test-js`), `make borrador` y ADR-024.
+
+### Cambiado
+
+- Las condiciones leídas van en `condiciones` y ya no en `advertencias`.
+- "Crear cotización con estos ítems" usa el mismo mapeo completo.
+
 ## [0.3.0] - 2026-11-23
 
 ### Agregado
@@ -115,7 +131,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   `datos`, apagado automático, health check).
 - Pruebas (pytest), ruff, mypy estricto, pre-commit, Makefile y archivos de bloqueo de dependencias.
 
-[Sin publicar]: https://example.invalid/compare/v0.3.0...HEAD
+[Sin publicar]: https://example.invalid/compare/v0.4.0...HEAD
+[0.4.0]: https://example.invalid/compare/v0.3.0...v0.4.0
 [0.3.0]: https://example.invalid/compare/v0.2.0...v0.3.0
 [0.2.0]: https://example.invalid/compare/v0.1.1...v0.2.0
 [0.1.1]: https://example.invalid/compare/v0.1.0...v0.1.1

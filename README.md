@@ -229,6 +229,17 @@ Límites: archivo de 8 MB como máximo (JPEG, PNG, WEBP o PDF de hasta 10 págin
 contenido), N lecturas al mes por empresa (cuentan también las que fallan después de llamar a la API; las
 rechazadas por tamaño o tipo no). La foto o el PDF se procesan en memoria y se descartan; ver ADR-022.
 
+### De una factura a mano a un borrador
+
+En la pestaña Cotización, "🧾 Crear desde factura o cotización manual" abre la cámara (o la galería, o un PDF),
+lee el documento y llena un **borrador nuevo sin guardar**: cliente, cédula/NIT, obra, ciudad, fecha, ítems,
+condiciones y totales (con IVA o descuento, la fila principal queda como SUBTOTAL y el resto como totales
+alternativos; reglas en el ADR-024). Arriba aparecen los avisos y los ítems dudosos quedan resaltados hasta que
+se editan. Usa el mismo cupo mensual de lecturas.
+
+Para revisar el mapeo sin la app: `.venv/bin/python scripts/probar_lectura.py foto.jpg --json lectura.json`
+(gasta tokens) y `make borrador json=lectura.json`. Pruebas del mapeo: `make test-js` (también en `make test`).
+
 ## Actualizar producción a 0.2.0 (usuarios y empresas)
 
 La 0.2.0 cambia el esquema de la base (migración 0003): todos los datos actuales pasan a la empresa

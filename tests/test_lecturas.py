@@ -236,7 +236,7 @@ def test_validar_archivo_rechaza(datos: bytes, mensaje: str) -> None:
 
 # ------------------------------------------------------------------ ExtractorClaude con un cliente falso
 RESPUESTA_OK = {
-    "cliente": "Milton",
+    "cliente": "Marta Ríos",
     "empresa": "Diseños",
     "fecha": "12 nov",
     "emisor": "",

@@ -317,3 +317,26 @@ nunca de su repositorio.
   con los parámetros mínimos recomendados por OWASP: m = 19 MiB, t = 2, p = 1 (`ARGON2_*` configurables).
   Los hashes guardan sus parámetros, así que hashes viejos se siguen verificando.
 - **Alternativa descartada por ahora:** subir a 512 MB de RAM, que casi duplica el costo por hora.
+
+## ADR-024 · De una factura a mano a un borrador de cotización
+
+- **Decisión:** un modo explícito ("🧾 Crear desde factura o cotización manual") lee el documento y abre en el
+  editor un borrador NUEVO sin guardar. El mapeo es una función pura (`public/js/borrador.js`), la misma que usa
+  "Crear cotización con estos ítems" en la revisión del catálogo, probada con `make test-js`.
+- **Quién calcula:** el modelo solo copia; la aplicación calcula. `lecturas/reglas.py` (servidor): si falta el
+  total de la línea, unitario × cantidad, con nota; si no coincide, se conserva lo leído, confianza media y nota.
+- **Totales:** (a) total impreso = suma de ítems → automático; (b) distinto → manual con el valor impreso y aviso
+  de la diferencia; (c) con IVA o descuento, la fila principal se rotula SUBTOTAL (texto del PDF solo de esa
+  cotización) y DESCUENTO, IVA x% y TOTAL CON IVA van como totales alternativos, en el orden de la factura;
+  (d) los demás totales con etiqueta se agregan tal cual (máximo 6). Tolerancia: 1 peso.
+  **Consecuencia:** en (c), Guardadas y la columna "Total" del CSV muestran el subtotal; el total con IVA queda
+  como alternativo.
+- **Fecha:** el modelo la normaliza (día/mes/año) en `fecha_iso`; sin año claro se usa la de hoy, con aviso.
+- **Avisos:** plegable arriba y tarjetas resaltadas hasta editar el ítem; viven en memoria, no se guardan.
+- **Cambios sin guardar:** se confirman antes de abrir la cámara; el borrador anterior solo se reemplaza si la
+  lectura sale bien y nadie escribió mientras tanto (si escribió, se pregunta).
+- **Origen:** `cotizaciones.lectura_id` (se fija una vez) y `lecturas.cotizacion_id` (la primera cotización
+  guardada). Se validan por empresa: una lectura ajena responde 404 y no se guarda nada ni se gasta consecutivo.
+- **Compatibilidad:** los campos nuevos del esquema tienen valor por defecto (las lecturas viejas siguen
+  siendo válidas), pero al modelo se le exigen todos (`exigir_todos`).
+- **Catálogo:** leer en modo borrador no lo toca; aprende al guardar la cotización, como siempre.
