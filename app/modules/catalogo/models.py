@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Index, String, Text
+from sqlalchemy import BigInteger, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.modelos import Base
@@ -22,9 +22,10 @@ class ProductoCatalogo(Base):
     __tablename__ = "catalogo_productos"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    empresa_id: Mapped[int] = mapped_column(ForeignKey("empresas.id", ondelete="RESTRICT"))
     texto: Mapped[str] = mapped_column(Text)
     # sha256 del texto normalizado (sin tildes, minúsculas, espacios colapsados): deduplica.
-    clave: Mapped[str] = mapped_column(String(64), unique=True)
+    clave: Mapped[str] = mapped_column(String(64))  # única por empresa
     busqueda: Mapped[str] = mapped_column(Text)
     veces_usado: Mapped[int] = mapped_column(default=0)
     ultimo_uso: Mapped[datetime | None] = mapped_column()
@@ -37,4 +38,7 @@ class ProductoCatalogo(Base):
     creado: Mapped[datetime] = mapped_column()
     actualizado: Mapped[datetime] = mapped_column()
 
-    __table_args__ = (Index("ix_catalogo_productos_orden", "ignorado", "oculto", "veces_usado"),)
+    __table_args__ = (
+        UniqueConstraint("empresa_id", "clave", name="uq_catalogo_productos_empresa_clave"),
+        Index("ix_catalogo_productos_orden", "empresa_id", "ignorado", "oculto", "veces_usado"),
+    )
