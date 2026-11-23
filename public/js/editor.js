@@ -186,7 +186,7 @@ export function pintarAvisosLectura(avisos) {
   for (const a of avisos.items) { const it = q().items[a.indice]; if (it) revisar.set(it, a); }
   const textos = [
     ...avisos.totales, ...avisos.advertencias,
-    ...avisos.items.map(a => `Ítem ${a.indice + 1}: lectura ${DUDA[a.confianza] || 'por revisar'}${a.nota ? ' (' + a.nota + ')' : ''}.`),
+    ...avisos.items.map(a => `Ítem ${a.indice + 1}: lectura ${DUDA[a.confianza] || 'por revisar'}${a.nota ? ': ' + a.nota : ''}`),
   ];
   $('#avisoLista').replaceChildren(...(textos.length ? textos : ['Compare los datos con el documento original.']).map(t => h('li', {}, t)));
   caja.open = true;
