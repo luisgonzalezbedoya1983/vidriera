@@ -151,8 +151,11 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
 5. **Crear los usuarios** con la CLI dentro de la máquina (imprime la contraseña temporal una vez):
 
    ```bash
-   fly ssh console -C "python -m app.cli crear-usuario --empresa aluvidrios --usuario mauricio --nombre 'Mauricio González' --rol admin"
-   fly ssh console -C "python -m app.cli listar"
+   fly ssh console
+   # dentro de la máquina (los nombres con espacios van entre comillas):
+   python -m app.cli crear-usuario --empresa aluvidrios --usuario mauricio --nombre "Mauricio González" --rol admin
+   python -m app.cli listar
+   exit
    ```
 
    La imagen tiene `PYTHONPATH=/app` y el Python del entorno virtual en el `PATH`; si la CLI se ejecuta
@@ -173,7 +176,9 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
      (Python ya está en la imagen) y descargue esa:
 
      ```bash
-     fly ssh console -C "python -c \"import sqlite3; o=sqlite3.connect('/data/cotizaciones.db'); d=sqlite3.connect('/data/respaldo.db'); o.backup(d); d.close()\""
+     fly ssh console   # y dentro:
+     python -c "import sqlite3; o=sqlite3.connect('/data/cotizaciones.db'); d=sqlite3.connect('/data/respaldo.db'); o.backup(d); d.close()"
+     exit
      fly ssh sftp get /data/respaldo.db ./respaldo-$(date +%F).db
      ```
 
@@ -188,7 +193,8 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
 
    - **Contraseñas:** cada usuario la cambia en Ajustes → Mi cuenta. Un administrador restablece las de
      su empresa en Ajustes → Usuarios. Si nadie puede entrar:
-     `fly ssh console -C "python -m app.cli restablecer-password --usuario mauricio"`.
+     `fly ssh console -C "python -m app.cli restablecer-password --usuario mauricio"` (sin espacios en los
+     argumentos, así funciona con `-C`; si un valor lleva espacios, use `fly ssh console` y escriba el comando dentro).
      Cambiar o restablecer una contraseña cierra las sesiones abiertas de ese usuario.
 
    - **Respaldo JSON/CSV:** en la app, Ajustes → Respaldo. Las instantáneas automáticas del volumen
@@ -209,17 +215,22 @@ se creen los usuarios con la CLI**. Pasos exactos, en orden:
 # 1. Respaldo consistente de la base de producción (antes de desplegar).
 #    Si la máquina está apagada, despiértela primero (fly ssh no la enciende):
 curl -s https://cotizaciones-aluvidrios.fly.dev/healthz
-fly ssh console -C "python -c \"import sqlite3; o=sqlite3.connect('/data/cotizaciones.db'); d=sqlite3.connect('/data/respaldo-antes-0.2.0.db'); o.backup(d); d.close()\""
+fly ssh console
+python -c "import sqlite3; o=sqlite3.connect('/data/cotizaciones.db'); d=sqlite3.connect('/data/respaldo-antes-0.2.0.db'); o.backup(d); d.close()"
+exit
 fly ssh sftp get /data/respaldo-antes-0.2.0.db ./respaldo-antes-0.2.0.db
 
 # 2. Desplegar (la migración 0003 se aplica sola al arrancar)
 fly deploy --ha=false
-fly logs   # debe decir "Running upgrade 0002 -> 0003" y "Aplicación lista"
+fly logs --no-tail   # debe decir "Running upgrade 0002 -> 0003" y "Aplicación lista"
 
-# 3. Usuarios (cada comando imprime UNA vez la contraseña temporal)
-fly ssh console -C "python -m app.cli crear-empresa --nombre 'Pruebas Luis' --slug pruebas"
-fly ssh console -C "python -m app.cli crear-usuario --empresa pruebas --usuario luis --nombre 'Luis' --rol superadmin"
-fly ssh console -C "python -m app.cli crear-usuario --empresa aluvidrios --usuario mauricio --nombre 'Mauricio González' --rol admin"
+# 3. Usuarios: en una consola dentro de la máquina (cada crear-usuario imprime UNA vez la contraseña temporal)
+fly ssh console
+python -m app.cli crear-empresa --nombre "Pruebas Luis" --slug pruebas
+python -m app.cli crear-usuario --empresa pruebas --usuario luis --nombre "Luis González" --rol superadmin
+python -m app.cli crear-usuario --empresa aluvidrios --usuario mauricio --nombre "Mauricio González" --rol admin
+python -m app.cli listar
+exit
 
 # 4. Verificar
 fly ssh console -C "python -m app.cli listar"
