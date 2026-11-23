@@ -20,7 +20,6 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    app_password: SecretStr = Field(min_length=8, description="Contraseña única del negocio")
     session_secret: SecretStr = Field(min_length=32, description="Llave para firmar la cookie de sesión")
     database_url: str = "sqlite:////data/cotizaciones.db"
 
@@ -29,9 +28,19 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     max_body_bytes: int = Field(default=256 * 1024, ge=1024)
-    login_max_intentos: int = Field(default=5, ge=1)
+    max_archivo_bytes: int = Field(default=512 * 1024, ge=1024, description="Logo y firma")
+
+    # Límites de intentos de inicio de sesión
+    login_max_intentos: int = Field(default=5, ge=1, description="Por IP")
     login_ventana_segundos: int = Field(default=60, ge=1)
+    login_max_intentos_usuario: int = Field(default=10, ge=1, description="Por nombre de usuario")
+    login_ventana_usuario_segundos: int = Field(default=15 * 60, ge=1)
     session_max_age_dias: int = Field(default=30, ge=1)
+
+    # Argon2id (perfil de bajo consumo de memoria del RFC 9106). En pruebas se bajan para ir rápido.
+    argon2_tiempo: int = Field(default=3, ge=1)
+    argon2_memoria_kib: int = Field(default=64 * 1024, ge=8)
+    argon2_paralelismo: int = Field(default=4, ge=1)
 
     run_migrations: bool = True
     public_dir: Path = RAIZ_PROYECTO / "public"

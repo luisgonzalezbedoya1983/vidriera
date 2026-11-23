@@ -20,6 +20,7 @@ from app.core.limitador import LimitadorIntentos
 from app.core.logging import configurar_logging
 from app.core.middleware import CabecerasSeguridad, LimiteCuerpo, VerificarOrigen
 from app.core.migraciones import aplicar_migraciones
+from app.core.passwords import Contrasenas
 from app.core.seguridad import GestorSesiones
 from app.core.version import version_app
 
@@ -55,18 +56,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.bd = bd
     app.state.sesiones = GestorSesiones(
-        settings.session_secret.get_secret_value(),
-        settings.app_password.get_secret_value(),
-        settings.session_max_age_segundos,
+        settings.session_secret.get_secret_value(), settings.session_max_age_segundos
+    )
+    app.state.contrasenas = Contrasenas(
+        settings.argon2_tiempo, settings.argon2_memoria_kib, settings.argon2_paralelismo
     )
     app.state.limitador_login = LimitadorIntentos(
         settings.login_max_intentos, settings.login_ventana_segundos
+    )
+    app.state.limitador_login_usuario = LimitadorIntentos(
+        settings.login_max_intentos_usuario, settings.login_ventana_usuario_segundos
     )
 
     registrar_manejadores(app)
     # El último agregado es el más externo.
     app.add_middleware(VerificarOrigen)
-    app.add_middleware(LimiteCuerpo, maximo=settings.max_body_bytes)
+    archivos = settings.max_archivo_bytes + 1024
+    app.add_middleware(
+        LimiteCuerpo,
+        maximo=settings.max_body_bytes,
+        excepciones={"/api/empresa/logo": archivos, "/api/empresa/firma": archivos},
+    )
     app.add_middleware(CabecerasSeguridad, hsts=settings.cookie_secure)
 
     @app.get("/healthz", include_in_schema=False)

@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.db import BaseDatos
-from app.core.errores import NoAutenticado
-from app.core.seguridad import NOMBRE_COOKIE, GestorSesiones
+from app.core.passwords import Contrasenas
+from app.core.seguridad import GestorSesiones
 
 METODOS_LECTURA = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -33,10 +33,9 @@ def obtener_gestor_sesiones(request: Request) -> GestorSesiones:
     return gestor
 
 
-def requerir_sesion(request: Request) -> None:
-    gestor = obtener_gestor_sesiones(request)
-    if not gestor.es_valida(request.cookies.get(NOMBRE_COOKIE)):
-        raise NoAutenticado("Debe iniciar sesión para continuar.")
+def obtener_contrasenas(request: Request) -> Contrasenas:
+    contrasenas: Contrasenas = request.app.state.contrasenas
+    return contrasenas
 
 
 def ip_cliente(request: Request) -> str:
@@ -50,3 +49,4 @@ def ip_cliente(request: Request) -> str:
 
 DbSesion = Annotated[Session, Depends(obtener_db)]
 Config = Annotated[Settings, Depends(obtener_settings)]
+Hasher = Annotated[Contrasenas, Depends(obtener_contrasenas)]
