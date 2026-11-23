@@ -7,7 +7,7 @@ JSC         := /System/Library/Frameworks/JavaScriptCore.framework/Versions/Curr
 PORT        ?= 8000
 
 .DEFAULT_GOAL := help
-.PHONY: help install lock dev test cov lint format typecheck check migrate revision hooks iconos pdf \
+.PHONY: help install lock dev test test-js cov lint format typecheck check migrate revision hooks iconos pdf \
 	cli listar crear-empresa crear-usuario restablecer-password
 
 help: ## Muestra esta ayuda
@@ -32,6 +32,9 @@ dev: .env ## Servidor local con recarga (usa ./data, ver .env)
 
 test: ## Pruebas
 	$(PY) -m pytest
+
+test-js: ## Pruebas de JavaScript (mapeo lectura -> borrador); también corren dentro de make test
+	@for f in tests/js/*.test.mjs; do echo "== $$f"; $(JSC) -m $$f || exit 1; done
 
 cov: ## Pruebas con cobertura
 	$(PY) -m pytest --cov --cov-report=term-missing
