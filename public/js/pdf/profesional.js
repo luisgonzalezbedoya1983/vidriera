@@ -1,8 +1,8 @@
 // Plantilla "profesional": encabezado con datos del negocio, bloque de número y vigencia,
-// tabla con columna #, encabezado repetido en cada página y pie "Página X de Y".
+// tabla de 4 columnas (Detalle | Cantidad | Valor unitario | Total) con #, encabezado repetido en cada página y pie "Página X de Y".
 // Solo fuentes estándar (Helvetica). Colores sobrios en el azul del logo; se lee bien en blanco y negro.
 import { money, numTxt } from '../formato.js';
-import { encajar, fFechaPdf as fFecha, incrustar, itemConContenido, ok, pdfLib, wrap } from './comun.js';
+import { cabe, encajar, fFechaPdf as fFecha, incrustar, itemConContenido, ok, pdfLib, tieneValor, wrap } from './comun.js';
 
 export async function profesional(x, assets) {
   const { PDFDocument, StandardFonts, rgb } = pdfLib();
@@ -16,25 +16,34 @@ export async function profesional(x, assets) {
   const AZUL = rgb(27 / 255, 77 / 255, 155 / 255), TINTA = rgb(.1, .12, .16), GRIS = rgb(.36, .4, .47);
   const LINEA = rgb(.72, .76, .82), SUAVE = rgb(.945, .955, .975), BLANCO = rgb(1, 1, 1);
   // Columnas de la tabla
-  const X0 = M, X1 = M + 26, X2 = 330, X3 = 462, X4 = R;
+  const X0 = M, X1 = M + 26, X2 = 316, X3 = 372, XU = 468, X4 = R;
   const LH = 12.5, PAD = 6, FS = 9.5;
 
   let page, y;
   const T = (s, x0, base, size, f = F, color = TINTA) => { if (s) page.drawText(s, { x: x0, y: H - base, size, font: f, color }); };
   const TR = (s, xr, base, size, f = F, color = TINTA) => T(s, xr - f.widthOfTextAtSize(s, size), base, size, f, color);
   const TC = (s, a, b, base, size, f = F, color = TINTA) => T(s, (a + b) / 2 - f.widthOfTextAtSize(s, size) / 2, base, size, f, color);
+  /** Monto a la derecha de su columna: si no cabe, se achica. */
+  const monto = (s, xr, base, size, f, ancho, color = TINTA) => TR(s, xr - 8, base, cabe(s, f, size, ancho), f, color);
   const ln = (x1, t1, x2, t2, grosor = .6, color = LINEA) => page.drawLine({ start: { x: x1, y: H - t1 }, end: { x: x2, y: H - t2 }, thickness: grosor, color });
   const rect = (x0, top, w, h, color) => page.drawRectangle({ x: x0, y: H - top - h, width: w, height: h, color });
 
   const titulo = ok(B, t.titulo || 'COTIZACIÓN');
   const numero = ok(B, [t.numero, numTxt(x.numero)].filter(Boolean).join(' '));
   const encabezadoTabla = () => {
-    rect(X0, y, X4 - X0, 22, AZUL);
-    TC(ok(B, t.col_item), X0, X1, y + 14.5, 9, B, BLANCO);
-    T(ok(B, t.col_detalle), X1 + 6, y + 14.5, 9, B, BLANCO);
-    TC(ok(B, t.col_cantidad), X2, X3, y + 14.5, 9, B, BLANCO);
-    TR(ok(B, t.col_total), X4 - 8, y + 14.5, 9, B, BLANCO);
-    y += 22;
+    const cols = [[t.col_item, X0, X1, 'c'], [t.col_detalle, X1, X2, 'i'], [t.col_cantidad, X2, X3, 'c'], [t.col_unitario, X3, XU, 'd'], [t.col_total, XU, X4, 'd']]
+      .map(([s, a, b, al]) => [wrap(s || '', B, 9, b - a - (al === 'c' ? 2 : 14)), a, b, al]);
+    const alto = Math.max(22, ...cols.map(([ls]) => 10 + ls.length * 11.5));
+    rect(X0, y, X4 - X0, alto, AZUL);
+    for (const [ls, a, b, al] of cols) {
+      ls.forEach((l, j) => {
+        const base = y + alto / 2 + 3.5 + (j - (ls.length - 1) / 2) * 11.5;
+        if (al === 'c') TC(l, a, b, base, 9, B, BLANCO);
+        else if (al === 'i') T(l, a + 6, base, 9, B, BLANCO);
+        else TR(l, b - 8, base, 9, B, BLANCO);
+      });
+    }
+    y += alto;
   };
   const nuevaPagina = () => {
     page = doc.addPage([W, H]);
@@ -95,9 +104,8 @@ export async function profesional(x, assets) {
   for (const it of x.items) {
     if (!itemConContenido(it)) continue;
     n++;
-    const tieneValor = it.valor !== null && it.valor !== undefined;
-    const cols = [wrap(it.detalle || '', F, FS, X2 - X1 - 12), wrap(it.cantidad || '', F, FS, X3 - X2 - 12), tieneValor ? [money(it.valor)] : []];
-    const total = Math.max(1, ...cols.map(c => c.length));
+    const detalle = wrap(it.detalle || '', F, FS, X2 - X1 - 12);
+    const total = Math.max(1, detalle.length);
     let i = 0;
     while (i < total) {
       const avail = Math.floor((BOT - y - 2 * PAD) / LH);
@@ -107,9 +115,12 @@ export async function profesional(x, assets) {
       TC(String(n), X0, X1, y + PAD + LH - 3, FS, B, i === 0 ? AZUL : LINEA); // continuación: número tenue
       for (let j = 0; j < k; j++) {
         const b = y + PAD + LH * (j + 1) - 3;
-        if (cols[0][i + j]) T(cols[0][i + j], X1 + 6, b, FS);
-        if (cols[1][i + j]) TC(cols[1][i + j], X2, X3, b, FS);
-        if (cols[2][i + j]) TR(cols[2][i + j], X4 - 8, b, FS, B);
+        if (detalle[i + j]) T(detalle[i + j], X1 + 6, b, FS);
+        if (i + j) continue;
+        const cant = String(it.cantidad ?? 1);
+        TC(cant, X2, X3, b, cabe(cant, F, FS, X3 - X2 - 8));
+        if (tieneValor(it.valor_unitario)) monto(money(it.valor_unitario), XU, b, FS, F, XU - X3 - 12);
+        if (tieneValor(it.subtotal)) monto(money(it.subtotal), X4, b, FS, B, X4 - XU - 12);
       }
       y += h; i += k;
       ln(X0, y, X4, y);
@@ -118,20 +129,23 @@ export async function profesional(x, assets) {
   }
 
   // ---------------------------------------------------------------- totales (a la derecha)
+  // SUBTOTAL, DESCUENTO e IVA antes de la fila TOTAL; los alternativos, después.
   y += 8;
   const filaTotal = (etiqueta, valor, principal) => {
-    const ls = wrap(etiqueta || '', B, 10, X3 - X2 - 8);
+    const ls = wrap(etiqueta || '', B, 10, XU - X2 - 16);
     const h = Math.max(24, 10 + ls.length * 12.5);
     if (y + h > BOT) { nuevaPagina(); }
     if (principal) rect(X2, y, X4 - X2, h, AZUL);
     else { rect(X2, y, X4 - X2, h, SUAVE); ln(X2, y + h, X4, y + h, .8, AZUL); }
     const color = principal ? BLANCO : TINTA;
-    ls.forEach((l, j) => TR(l, X3 - 8, y + 16 + j * 12.5, 10, B, principal ? BLANCO : AZUL));
-    TR(money(valor), X4 - 8, y + 16, 11, B, color);
+    ls.forEach((l, j) => TR(l, XU - 8, y + 16 + j * 12.5, 10, B, principal ? BLANCO : AZUL));
+    monto(money(valor), X4, y + 16, 11, B, X4 - XU - 12, color);
     y += h + 4;
   };
+  const extras = x.totales_extra || [];
+  for (const te of extras) if (te.antes_del_total) filaTotal(te.etiqueta, te.valor, false);
   if (x.mostrar_total !== false) filaTotal(t.total, x.total, true);
-  for (const te of x.totales_extra || []) filaTotal(te.etiqueta, te.valor, false);
+  for (const te of extras) if (!te.antes_del_total) filaTotal(te.etiqueta, te.valor, false);
 
   // ---------------------------------------------------------------- condiciones
   const cond = wrap(x.condiciones || '', F, 9.5, R - M);

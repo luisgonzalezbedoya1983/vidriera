@@ -1,0 +1,79 @@
+{
+ "esquema": 2,
+ "numero": 7,
+ "plantilla": "clasica",
+ "cliente": "Ana Ejemplo",
+ "empresa": "Obras de Prueba S.A.S.",
+ "cedula": "900.000.000-0",
+ "proyecto": "CAFELIA",
+ "ciudad": "Pereira",
+ "fecha": "2026-11-14",
+ "valida_hasta": "2026-12-04",
+ "intro": "A Continuación, el detallado del servicio solicitado:",
+ "condiciones": "*Condición uno\n*Condición dos",
+ "items": [
+  {
+   "detalle": "Ventana corrediza en aluminio ref 744 color blanco, vidrio 4 mm",
+   "cantidad": "2",
+   "valor": 1500000
+  },
+  {
+   "detalle": "Ventanería en aluminio ref 8025",
+   "cantidad": "18 unidades\n1.00x1.00=1\n1.10x1.20=1\n1.20x1.40=1\n1.30x1.00=1\n1.40x1.20=1\n1.00x1.40=1\n1.10x1.00=1\n1.20x1.20=1\n1.30x1.40=1\n1.40x1.00=1\n1.00x1.20=1\n1.10x1.40=1\n1.20x1.00=1\n1.30x1.20=1\n1.40x1.40=1\n1.00x1.00=1\n1.10x1.20=1\n1.20x1.40=1\n1.30x1.00=1\n1.40x1.20=1\n1.00x1.40=1\n1.10x1.00=1\n1.20x1.20=1\n1.30x1.40=1\n1.40x1.00=1\n1.00x1.20=1\n1.10x1.40=1\n1.20x1.00=1\n1.30x1.20=1\n1.40x1.40=1\n1.00x1.00=1\n1.10x1.20=1\n1.20x1.40=1\n1.30x1.00=1\n1.40x1.20=1\n1.00x1.40=1\n1.10x1.00=1\n1.20x1.20=1\n1.30x1.40=1\n1.40x1.00=1",
+   "valor": 23443000
+  },
+  {
+   "detalle": "",
+   "cantidad": "solo cantidad",
+   "valor": null
+  },
+  {
+   "detalle": "",
+   "cantidad": "",
+   "valor": null
+  }
+ ],
+ "total": 24943000,
+ "mostrar_total": true,
+ "totales_extra": [
+  {
+   "etiqueta": "TOTAL CON VIDRIO ESPEJO TEMPLADO DE SEGURIDAD",
+   "valor": 7900000
+  }
+ ],
+ "logo": {
+  "sha256": "x"
+ },
+ "firma": {
+  "sha256": "y"
+ },
+ "negocio": {
+  "nombre": "Vidrios de Prueba",
+  "nit": "900.1",
+  "direccion": "Calle 1",
+  "telefono": "320",
+  "correo": "a@b.co"
+ },
+ "textos": {
+  "titulo": "COTIZACIÓN",
+  "numero": "N°",
+  "fecha": "Fecha:",
+  "valida_hasta": "Válida hasta:",
+  "senor": "Señor(a):",
+  "empresa": "Empresa:",
+  "proyecto": "Proyecto:",
+  "nit_negocio": "NIT",
+  "col_item": "#",
+  "condiciones": "Condiciones",
+  "pagina": "Página {n} de {t}",
+  "cc_nit": "C.C./NIT:",
+  "col_detalle": "Detalle",
+  "col_cantidad": "Cantidad",
+  "col_total": "Total",
+  "total": "TOTAL",
+  "cargo": "REPRESENTANTE LEGAL",
+  "nombre": "NOMBRE DE PRUEBA",
+  "telefono": "320",
+  "tel": "Tel:"
+ }
+}
