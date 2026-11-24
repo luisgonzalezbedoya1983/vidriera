@@ -16,6 +16,7 @@ import { MAX_CANTIDAD, MAX_PESOS, itemVacio } from './items.js';
 
 const MAX_FILAS = 6;        // filas de total: límite de la API
 const UNIDAD = /^(\d{1,6})\s*(?:unidad(?:es)?|unds?|uds?|un|u|piezas?|pzas?|pzs?)?\.?$/i; // "2", "2 und": no dicen nada más
+const SIN_TOTAL = 'No se leyó el total: se usa la suma de los ítems.';
 const TOLERANCIA = 1;       // pesos (redondeos)
 const ETIQUETAS_YA_USADAS = new Set(['subtotal', 'sub total', 'total', 'iva', 'descuento', 'total con iva', 'total a pagar', 'neto a pagar']);
 
@@ -123,7 +124,7 @@ export function lecturaABorrador(r, config, hoy) {
   if (!conIvaODescuento) {
     const impreso = total ?? subtotal;
     if (distinto(impreso, 'total', 'Se usó el valor impreso.')) q.total_manual = impreso;
-    if (impreso === null) avisos.totales.push('No se leyó el total: se usa la suma de los ítems.');
+    if (impreso === null) avisos.totales.push(SIN_TOTAL);
   } else {
     const porc = hayIva && typeof r.iva.porcentaje === 'number' ? r.iva.porcentaje : null;
     const etiquetaIva = porc !== null ? `IVA ${porcentaje(porc)}%` : 'IVA';
@@ -158,6 +159,13 @@ export function lecturaABorrador(r, config, hoy) {
     if (valor === null) { avisos.totales.push(`Total "${etiqueta}" ilegible: no se agregó.`); continue; }
     if (q.totales_extra.length >= MAX_FILAS) { avisos.totales.push(`Hay más de ${MAX_FILAS} filas de total: no se agregó "${etiqueta}".`); continue; }
     q.totales_extra.push({ etiqueta: etiqueta.slice(0, 120), valor, antes_del_total: false });
+  }
+  // Sin TOTAL a secas, y con una opción con etiqueta igual a la suma: esa fila ya es el total; no se repite.
+  if (!conIvaODescuento && total === null && subtotal === null
+      && q.totales_extra.some(x => !x.antes_del_total && Math.abs(x.valor - suma) <= TOLERANCIA)) {
+    q.mostrar_total = false;
+    avisos.totales = avisos.totales.filter(a => a !== SIN_TOTAL);
+    avisos.totales.push('La fila TOTAL quedó oculta porque el documento solo trae totales con etiqueta. Si cambia los ítems, actualícelos a mano.');
   }
   return { q, avisos };
 }

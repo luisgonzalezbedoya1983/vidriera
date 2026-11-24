@@ -67,7 +67,9 @@ Facturas y cotizaciones escritas a mano:
     ("12 Nov 2026", "12/11/26" y "12-nov-26" son 2026-11-12). Si el año no se ve, `fecha_iso` va en null y
     explíquelo en `advertencias`.
 12. Totales: copie `subtotal`, `iva` (valor y porcentaje si se ve), `descuento` y `total` impresos en sus
-    campos. En `totales` van solo otros totales con etiqueta propia (por ejemplo TOTAL CON VIDRIO ESPEJO).
+    campos. `total` es solo el que dice TOTAL a secas, TOTAL A PAGAR o NETO. Si el total trae un apellido que
+    distingue una opción (TOTAL VIDRIO TRANSPARENTE, TOTAL CON VIDRIO ESPEJO), va en `totales` con su
+    etiqueta completa, también el primero; si todos son así, `total` va en null.
 13. Condiciones comerciales (validez "cotización válida por 8 días hábiles", tiempo de entrega, forma de
     pago, anticipo, garantía, instalación, notas al cliente): van en `condiciones`, una por elemento, NUNCA
     en `advertencias`. `advertencias` es solo para problemas de lectura (borroso, cortado, tachones, falta

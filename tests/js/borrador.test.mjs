@@ -171,6 +171,16 @@ const pruebas = {
     igual(q.totales_extra, [{ etiqueta: 'TOTAL CON VIDRIO ESPEJO', valor: 150000, antes_del_total: false }]);
     contiene(avisos.totales, 'TOTAL CON TEMPLADO');
   },
+  'solo totales con etiqueta: se conservan todos y se oculta la fila TOTAL'() {
+    const item = { detalle: 'a', medidas: '', cantidad: '1', cantidad_numero: 1, valor_unitario: null, valor: 100000, confianza: 'alta', nota: '' };
+    const totales = [{ etiqueta: 'TOTAL VIDRIO TRANSPARENTE', valor: 100000 }, { etiqueta: 'TOTAL CON VIDRIO ESPEJO', valor: 150000 }];
+    const { q, avisos } = mapear({ items: [item], total: null, subtotal: null, totales });
+    igual([q.mostrar_total, q.total_manual, q.totales_extra.map(t => t.etiqueta), totalMostrado(q)],
+      [false, null, ['TOTAL VIDRIO TRANSPARENTE', 'TOTAL CON VIDRIO ESPEJO'], 100000]);
+    contiene(avisos.totales, 'oculta');
+    igual(avisos.totales.some(a => a.startsWith('No se leyó el total')), false);
+    igual(mapear({ items: [item], total: null, subtotal: null, totales: [totales[1]] }).q.mostrar_total, true);
+  },
   'máximo 6 totales alternativos'() {
     const { q, avisos } = mapear({ totales: Array.from({ length: 8 }, (_, i) => ({ etiqueta: `OPCIÓN ${i}`, valor: i })) });
     igual(q.totales_extra.length, 6); contiene(avisos.totales, 'más de 6');

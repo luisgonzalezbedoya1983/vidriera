@@ -145,9 +145,10 @@ class LecturaExtraida(BaseModel):
     descuento: int | None = Field(
         default=None, description="Descuento impreso, en pesos. null si no aparece."
     )
-    total: int | None = Field(default=None, description="TOTAL final impreso, en pesos. null si no aparece.")
+    total: int | None = Field(default=None, description="TOTAL a secas, en pesos. null si no aparece.")
     totales: list[TotalLeido] = Field(
-        description="Otros totales con etiqueta propia (por ejemplo TOTAL CON VIDRIO ESPEJO). No repita aquí "
+        description="Totales de opciones con etiqueta propia, todos (por ejemplo TOTAL VIDRIO TRANSPARENTE y "
+        "TOTAL CON VIDRIO ESPEJO). No repita aquí "
         "subtotal, IVA, descuento ni el total final."
     )
     condiciones: list[str] = Field(

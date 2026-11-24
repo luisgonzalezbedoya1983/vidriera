@@ -9,6 +9,11 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [0.5.0] - 2026-11-24
 
+### Corregido
+
+- Al leer un documento cuyos totales llevan etiqueta (TOTAL VIDRIO TRANSPARENTE, TOTAL CON VIDRIO ESPEJO) se
+  conservan todas las etiquetas y se oculta la fila TOTAL, con aviso.
+
 ### Cambiado
 
 - **Ítems con cantidad entera y valor unitario.** Las medidas van dentro del detalle y no entran en ningún
