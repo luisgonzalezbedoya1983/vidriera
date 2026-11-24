@@ -7,6 +7,8 @@ import { itemDeLectura, lecturaABorrador } from './borrador.js';
 import { estado } from './estado.js';
 import { abrir } from './editor.js';
 import { hoy, leerPesos, miles, money } from './formato.js';
+import { cantidadValida } from './items.js';
+import { sinMedidas } from './medidas.js';
 import { $, $$, arm, h, toast, vista } from './ui.js';
 
 const CALIDAD_JPEG = 0.85;
@@ -173,12 +175,15 @@ function pintarRevision() {
 function itemRevision(it, i) {
   const c = it.catalogo;
   const baja = it.confianza === 'baja';
+  const { item, notas } = itemDeLectura(it);
   return h('div', { class: 'lec-item' + (baja ? ' baja' : ''), dataset: { i } },
-    h('label', { class: 'chk' }, h('input', { type: 'checkbox', dataset: { c: 'agregar' }, checked: !!it.detalle.trim() && !(c && c.ignorado) }), ` Agregar al catálogo (ítem ${i + 1})`),
+    h('label', { class: 'chk' }, h('input', { type: 'checkbox', dataset: { c: 'agregar' }, checked: !!sinMedidas(it.detalle) && !(c && c.ignorado) }), ` Agregar al catálogo (ítem ${i + 1})`),
     baja ? h('p', { class: 'lec-aviso' }, 'Lectura poco segura' + (it.nota ? `: ${it.nota}` : '') + '. Revise.') : (it.nota ? h('p', { class: 'lec-existe' }, it.nota) : null),
-    h('label', {}, 'Detalle', h('textarea', { dataset: { c: 'detalle' }, rows: 3, maxlength: 2000, value: it.detalle })),
-    h('label', {}, 'Medidas / cantidad', h('textarea', { dataset: { c: 'medidas' }, rows: 2, maxlength: 3000, value: itemDeLectura(it).cantidad })),
-    h('label', {}, 'Precio base', h('input', { dataset: { c: 'precio' }, inputmode: 'numeric', autocomplete: 'off', value: miles(it.valor), placeholder: 'sin valor' })),
+    ...notas.map(n => h('p', { class: 'lec-existe' }, n)),
+    h('label', {}, 'Detalle ', h('small', {}, 'con las medidas (al catálogo van sin ellas)'), h('textarea', { dataset: { c: 'detalle' }, rows: 4, maxlength: 6000, value: item.detalle })),
+    h('div', { class: 'montos dos' },
+      h('label', {}, 'Cantidad', h('input', { dataset: { c: 'cantidad' }, inputmode: 'numeric', autocomplete: 'off', maxlength: 6, value: String(item.cantidad) })),
+      h('label', {}, 'Valor unitario ', h('small', {}, '(precio base)'), h('input', { dataset: { c: 'precio' }, inputmode: 'numeric', autocomplete: 'off', value: miles(item.valor_unitario), placeholder: 'sin valor' }))),
     c && !c.ignorado ? h('p', { class: 'lec-existe' }, `Ya existe en el catálogo (precio base actual ${c.precio_base !== null ? money(c.precio_base) : 'sin definir'}).`) : null,
     c && !c.ignorado ? h('label', { class: 'chk' }, h('input', { type: 'checkbox', dataset: { c: 'actualizar' } }), ' Actualizar su precio base') : null,
     c && c.ignorado ? h('p', { class: 'lec-aviso' }, 'Este producto fue eliminado del catálogo.') : null,
@@ -192,7 +197,7 @@ function leerRevision() {
     return {
       agregar: campo('agregar').checked,
       detalle: campo('detalle').value.trim(),
-      medidas: campo('medidas').value,
+      cantidad: cantidadValida(Number(campo('cantidad').value.trim() || '1')) ?? 1,
       precio: leerPesos(campo('precio').value),
       actualizar: !!(campo('actualizar') && campo('actualizar').checked),
       reactivar: !!(campo('reactivar') && campo('reactivar').checked),
@@ -213,6 +218,7 @@ async function agregarAlCatalogo(b) {
       cuenta('precio_actualizado') && `${cuenta('precio_actualizado')} con precio actualizado`,
       cuenta('reactivado') && `${cuenta('reactivado')} recuperado(s)`,
       cuenta('ya_existe') && `${cuenta('ya_existe')} ya estaban`,
+      cuenta('sin_texto') && `${cuenta('sin_texto')} sin descripción (solo medidas)`,
       cuenta('ignorado') && `${cuenta('ignorado')} eliminado(s) sin cambios`,
     ].filter(Boolean);
     toast('Catálogo: ' + partes.join(', '), 5000);
@@ -224,9 +230,13 @@ async function agregarAlCatalogo(b) {
 
 function crearCotizacion(b) {
   // Mismo mapeo que el modo borrador, con los ítems como quedaron en la revisión.
-  const editados = leerRevision().map((x, i) => ({
-    ...lectura.resultado.items[i], detalle: x.detalle, cantidad: '', medidas: x.medidas, valor: x.precio,
-  }));
+  const editados = leerRevision().map((x, i) => {
+    const leido = lectura.resultado.items[i];
+    return {
+      ...leido, detalle: x.detalle, medidas: '', cantidad: String(x.cantidad), cantidad_numero: x.cantidad, valor_unitario: x.precio, valor: null,
+      nota: [leido.nota, ...itemDeLectura(leido).notas].filter(Boolean).join(' '),
+    };
+  });
   const sigue = () => abrirBorrador({ ...lectura.resultado, items: editados }, lectura.id);
   estado.dirty ? arm(b, sigue, 'Hay cambios sin guardar: toque otra vez para descartarlos') : sigue();
 }

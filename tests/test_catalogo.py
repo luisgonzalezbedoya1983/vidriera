@@ -2,8 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from app.modules.catalogo.models import ProductoCatalogo
 from tests.conftest import cotizacion_cafelia
 
 DETALLE = "Ventana corrediza en aluminio ref 744 color blanco, vidrio transparente 4 mm"
@@ -173,3 +176,16 @@ def test_descripciones_de_los_ejemplos_coinciden_con_la_semilla(cliente: TestCli
     r = cliente.get("/api/catalogo", params={"limit": 200}).json()
     assert r["total"] == 6
     assert sum(p["veces_usado"] for p in r["items"]) == 4
+
+
+def test_favorito_en_un_texto_viejo_con_medidas(app: FastAPI, cliente: TestClient) -> None:
+    """Los productos aprendidos antes de la 0.5.0 pueden tener medidas: marcarlos no falla ni los cambia."""
+    with app.state.bd.sesion(escritura=True) as db:
+        p = db.scalars(select(ProductoCatalogo)).first()
+        assert p is not None
+        p.texto, p.clave = "4.40x3.00=1", "0" * 64
+        pid = p.id
+        db.commit()
+    r = cliente.put(f"/api/catalogo/{pid}", json={"texto": "4.40x3.00=1", "favorito": True, "oculto": True})
+    assert r.status_code == 200, r.text
+    assert (r.json()["texto"], r.json()["favorito"], r.json()["oculto"]) == ("4.40x3.00=1", True, True)

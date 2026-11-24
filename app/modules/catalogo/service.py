@@ -142,7 +142,18 @@ class CatalogoServicio:
 
     def actualizar(self, producto_id: int, datos: ProductoEntrada) -> ProductoSalida:
         producto = self._visible(producto_id)
-        texto = sin_medidas(datos.texto)  # a mano tampoco se guardan medidas
+        if datos.texto != producto.texto:  # marcar favorito u ocultar no toca un texto de antes de la 0.5.0
+            self._cambiar_texto(producto, datos.texto)
+        producto.favorito = datos.favorito
+        producto.oculto = datos.oculto
+        producto.ultimo_valor = datos.ultimo_valor
+        producto.precio_base = datos.precio_base
+        producto.actualizado = ahora_utc()
+        self.db.commit()
+        return ProductoSalida.model_validate(producto)
+
+    def _cambiar_texto(self, producto: ProductoCatalogo, nuevo: str) -> None:
+        texto = sin_medidas(nuevo)  # a mano tampoco se guardan medidas
         clave = clave_de(texto)
         if clave is None:
             raise DatosInvalidos(MSG_SIN_TEXTO)
@@ -156,13 +167,6 @@ class CatalogoServicio:
             producto.clave = clave
         producto.texto = texto
         producto.busqueda = normalizar(texto)
-        producto.favorito = datos.favorito
-        producto.oculto = datos.oculto
-        producto.ultimo_valor = datos.ultimo_valor
-        producto.precio_base = datos.precio_base
-        producto.actualizado = ahora_utc()
-        self.db.commit()
-        return ProductoSalida.model_validate(producto)
 
     def eliminar(self, producto_id: int) -> None:
         producto = self._visible(producto_id)

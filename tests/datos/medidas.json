@@ -150,5 +150,17 @@
  {
   "texto": "Ventana tipo 5020 con 2 naves",
   "limpio": "Ventana tipo 5020 con 2 naves"
+ },
+ {
+  "texto": "Ventana corrediza\n1.20x1.50\nCantidad: 2 ventanas",
+  "limpio": "Ventana corrediza"
+ },
+ {
+  "texto": "Cuerpos fijos ref 1101\nCantidad: 78,68 m²",
+  "limpio": "Cuerpos fijos ref 1101"
+ },
+ {
+  "texto": "Vidrio 4 mm\nCantidad: 7",
+  "limpio": "Vidrio 4 mm"
  }
 ]

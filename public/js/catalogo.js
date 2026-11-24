@@ -30,8 +30,8 @@ function fila(p) {
   const meta = [
     p.veces_usado ? `Usado ${p.veces_usado} ${p.veces_usado === 1 ? 'vez' : 'veces'}` : 'Sin usar',
     p.ultimo_uso ? 'último uso ' + fFecha(p.ultimo_uso.slice(0, 10)) : '',
-    p.precio_base !== null ? 'precio base ' + money(p.precio_base) : '',
-    p.ultimo_valor !== null ? 'último valor ' + money(p.ultimo_valor) : '',
+    p.precio_base !== null ? 'precio base unitario ' + money(p.precio_base) : '',
+    p.ultimo_valor !== null ? 'último valor unitario ' + money(p.ultimo_valor) : '',
     p.origen === 'lectura' ? 'leído de una foto' : '',
   ].filter(Boolean).join(' · ');
   return h('div', { class: 'q', dataset: { id: p.id } },
@@ -47,8 +47,8 @@ function fila(p) {
 
 function formulario(p) {
   return h('form', { class: 'q', dataset: { id: p.id } },
-    h('label', { class: 'txt' }, 'Descripción', h('textarea', { name: 'texto', rows: 4, maxlength: 2000, required: true, value: p.texto })),
-    h('label', {}, 'Precio base', h('input', { name: 'valor', inputmode: 'numeric', value: miles(p.precio_base) })),
+    h('label', { class: 'txt' }, 'Descripción ', h('small', {}, '(sin medidas: se quitan al guardar)'), h('textarea', { name: 'texto', rows: 4, maxlength: 6000, required: true, value: p.texto })),
+    h('label', {}, 'Precio base (valor unitario)', h('input', { name: 'valor', inputmode: 'numeric', value: miles(p.precio_base) })),
     h('div', { class: 'a' },
       h('button', { class: 'btn sm pri', type: 'submit' }, 'Guardar'),
       h('button', { class: 'btn sm', type: 'button', dataset: { a: 'cancel' } }, 'Cancelar')));

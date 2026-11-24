@@ -1,14 +1,17 @@
 // Pestaña "Cotización": formulario, ítems, totales, condiciones, formato del PDF y versiones enviadas.
 import { api, ErrorApi } from './api.js';
 import { mostrarPdf } from './compartir.js';
-import { blank, desdeServidor, estado, guardarBorrador, itemVacio, paraEnviar } from './estado.js';
-import { MES, leerPesos, m2, miles, money, numTxt, pad2, sumaItems, totalMostrado, totalPrincipal } from './formato.js';
+import { blank, desdeServidor, estado, guardarBorrador, paraEnviar } from './estado.js';
+import { MES, hayTotalesFijos, leerPesos, m2, miles, money, numTxt, pad2, subtotalDesactualizado, sumaItems, totalAutomatico, totalMostrado, totalPrincipal } from './formato.js';
+import { MAX_CANTIDAD, itemConTexto, itemVacio, subtotal } from './items.js';
+import { conSugerencia, medidasDe, sinMedidas } from './medidas.js';
 import { PLANTILLAS } from './pdf/index.js';
 import { conectarSugerencias } from './sugerencias.js';
 import { $, $$, arm, h, toast } from './ui.js';
 
 const pistas = new WeakMap(); // ítem -> { valor, etiqueta } sugerido por el catálogo (no se guarda)
 const revisar = new WeakMap(); // ítem leído de una factura -> { confianza, nota } hasta que la persona lo edite
+let montosTocados = false;    // se cambiaron cantidades, valores o ítems desde que se abrió
 let quitado = null;           // para "Deshacer" al quitar un ítem
 let alGuardar = () => {};
 
@@ -19,6 +22,9 @@ function tocar() {
   estado.dirty = true; estado.ediciones++;
   guardarBorrador(); totales(); info();
 }
+
+/** Cambió algo que mueve la suma de los ítems. */
+function tocarMontos() { montosTocados = true; tocar(); }
 
 export function info() {
   const e = $('#edInfo'); const x = q();
@@ -39,18 +45,22 @@ export function totales() {
   $('#totBig').textContent = money(totalPrincipal(x));
   $('#totBar').textContent = money(totalMostrado(x));
   $('#barLbl').textContent = x.numero ? 'Total · N° ' + numTxt(x.numero) : 'Total';
+  // Subtotal, descuento, IVA y total de una factura son fijos: no se recalculan al editar los ítems.
+  const viejo = subtotalDesactualizado(x);
+  $('#avisoTotales').hidden = !(hayTotalesFijos(x) && (viejo || montosTocados));
+  $('#avisoTotalesSuma').textContent = `Suma de los ítems: ${money(sumaItems(x.items))}.`;
+  $('#totalesRevisados').hidden = viejo;
 }
 
 /* ------------------------------------------------------------------ pintar */
 export function pintar() {
   const x = q();
   $$('[data-k]').forEach(el => { el.value = x[el.dataset.k] ?? ''; });
-  const manual = x.total_manual !== null && x.total_manual !== undefined;
-  $('#manChk').checked = manual; $('#manBox').hidden = !manual; $('#manIn').value = manual ? miles(x.total_manual) : '';
-  $('#mostrarTotal').checked = x.mostrar_total !== false;
-  pintarItems(); pintarTotalesExtra(); pintarPlantillasCond(); pintarFormato(); pintarTextos();
+  pintarItems(); pintarTotales(); pintarPlantillasCond(); pintarFormato(); pintarTextos();
   totales(); info(); cargarVersiones();
 }
+
+const textoSubtotal = it => { const s = subtotal(it); return s === null ? '—' : money(s); };
 
 function pintarItems() {
   $('#items').replaceChildren(...q().items.map((it, i) => {
@@ -63,15 +73,24 @@ function pintarItems() {
         h('button', { class: 'btn sm', type: 'button', dataset: { a: 'dup' } }, 'Duplicar'),
         h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'del' } }, 'Quitar'))),
       duda ? h('p', { class: 'lec-aviso' }, `Lectura ${DUDA[duda.confianza] || 'por revisar'}${duda.nota ? ': ' + duda.nota : ''}`) : null,
-      h('label', {}, 'Detalle', h('textarea', { id: `det-${i}`, dataset: { f: 'detalle' }, rows: 4, maxlength: 2000, autocomplete: 'off', placeholder: 'Ventanería en aluminio ref 8025 color negro, vidrio laminado 3+3 incoloro…', value: it.detalle })),
-      h('label', {}, 'Cantidad / medidas ', h('small', {}, 'una por línea'), h('textarea', { dataset: { f: 'cantidad' }, rows: 4, maxlength: 3000, placeholder: '2.90x3.40=1', value: it.cantidad })),
-      h('button', { class: 'link', type: 'button', dataset: { a: 'm2' } }, 'Sumar m² de estas medidas'),
-      h('label', {}, 'Valor del ítem', h('input', { dataset: { f: 'valor' }, inputmode: 'numeric', autocomplete: 'off', placeholder: '0', value: miles(it.valor) })),
-      pista && pista.valor !== it.valor
+      h('label', {}, 'Detalle ', h('small', {}, 'incluya aquí las medidas, una por línea'), h('textarea', { id: `det-${i}`, dataset: { f: 'detalle' }, rows: 5, maxlength: 6000, autocomplete: 'off', placeholder: 'Ventanería en aluminio ref 8025 color negro, vidrio laminado 3+3 incoloro\n2.90x3.40=1', value: it.detalle })),
+      h('button', { class: 'link', type: 'button', dataset: { a: 'm2' } }, 'Sumar m² de las medidas del detalle'),
+      h('div', { class: 'montos' },
+        h('label', {}, 'Cantidad', h('input', { dataset: { f: 'cantidad' }, inputmode: 'numeric', autocomplete: 'off', maxlength: 6, value: String(it.cantidad) })),
+        h('label', {}, 'Valor unitario', h('input', { dataset: { f: 'valor_unitario' }, inputmode: 'numeric', autocomplete: 'off', placeholder: '0', value: miles(it.valor_unitario) })),
+        h('div', { class: 'subt' }, h('span', {}, 'Subtotal'), h('output', {}, textoSubtotal(it)))),
+      pista && pista.valor !== it.valor_unitario
         ? h('div', { class: 'pista' }, `${pista.etiqueta}: ${money(pista.valor)}`, h('button', { class: 'btn sm', type: 'button', dataset: { a: 'pista' } }, 'Usar este valor'))
         : null,
     );
   }));
+}
+
+function pintarTotales() {
+  const x = q(), manual = x.total_manual !== null && x.total_manual !== undefined;
+  $('#manChk').checked = manual; $('#manBox').hidden = !manual; $('#manIn').value = manual ? miles(x.total_manual) : '';
+  $('#mostrarTotal').checked = x.mostrar_total !== false;
+  pintarTotalesExtra();
 }
 
 function pintarTotalesExtra() {
@@ -79,6 +98,7 @@ function pintarTotalesExtra() {
     h('label', {}, 'Etiqueta', h('input', { dataset: { te: 'etiqueta' }, maxlength: 120, placeholder: 'TOTAL CON VIDRIO ESPEJO', value: t.etiqueta })),
     h('label', {}, 'Valor', h('input', { dataset: { te: 'valor' }, inputmode: 'numeric', autocomplete: 'off', placeholder: '0', value: miles(t.valor) })),
     h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'quitarTotal' } }, 'Quitar'),
+    h('label', { class: 'chk' }, h('input', { type: 'checkbox', dataset: { te: 'antes_del_total' }, checked: !!t.antes_del_total }), 'Va antes del TOTAL (subtotal, descuento, IVA)'),
   )));
 }
 
@@ -134,7 +154,7 @@ export async function guardar({ silencioso = false } = {}) {
   const x = q();
   const incompleto = x.totales_extra.find(t => !t.etiqueta.trim() || t.valor === null);
   if (incompleto) { toast('Complete la etiqueta y el valor de cada total alternativo (o quítelo).', 4000); return false; }
-  if (x.mostrar_total === false && !x.totales_extra.length) { toast('Si oculta la fila TOTAL, agregue al menos un total alternativo.', 4000); return false; }
+  if (x.mostrar_total === false && x.totales_extra.every(t => t.antes_del_total)) { toast('Si oculta la fila TOTAL, agregue al menos un total alternativo.', 4000); return false; }
   const antes = estado.ediciones;
   try {
     const r = x.id
@@ -155,7 +175,7 @@ export async function guardar({ silencioso = false } = {}) {
 async function generarPdf(b) {
   const x = q();
   if (b.disabled) return;
-  if (!x.items.some(i => i.detalle.trim() || i.cantidad.trim() || i.valor !== null)) { toast('Agregue al menos un ítem'); return; }
+  if (!x.items.some(itemConTexto)) { toast('Agregue al menos un ítem'); return; }
   b.disabled = true; b.textContent = 'Generando…';
   try {
     if (estado.dirty || !x.id) { if (!(await guardar({ silencioso: true }))) return; }
@@ -173,7 +193,7 @@ async function generarPdf(b) {
 
 /* ------------------------------------------------------------------ abrir / nueva */
 export function abrir(nueva, { sucia = false, avisos = null } = {}) {
-  estado.q = nueva; estado.dirty = sucia; estado.ediciones++;
+  estado.q = nueva; estado.dirty = sucia; estado.ediciones++; montosTocados = false;
   pintarAvisosLectura(avisos);
   guardarBorrador(); pintar(); scrollTo(0, 0);
 }
@@ -200,6 +220,18 @@ function itemRevisado(it, tarjeta) {
 
 export function abrirDelServidor(c) { abrir(desdeServidor(c)); }
 
+/** Cantidad: solo enteros desde 1. Lo que no sea entero se corrige en el momento (las medidas van en el detalle). */
+function leerCantidad(el) {
+  const t = el.value.trim();
+  if (!t) return 1; // vacío mientras escribe; al salir del campo queda 1
+  const n = Math.min(Number((/^[0-9]+/.exec(t) || ['1'])[0]), MAX_CANTIDAD);
+  if (!/^[0-9]+$/.test(t) || n < 1) {
+    el.value = String(Math.max(1, n));
+    toast('La cantidad es un número entero desde 1. Las medidas van en el detalle.', 4000);
+  }
+  return Math.max(1, n);
+}
+
 /* ------------------------------------------------------------------ eventos */
 export function iniciarEditor({ onGuardar }) {
   alGuardar = onGuardar || alGuardar;
@@ -210,13 +242,17 @@ export function iniciarEditor({ onGuardar }) {
     if (el.dataset.k) { x[el.dataset.k] = el.value; tocar(); return; }
     if (el.dataset.f) {
       const it = x.items[+el.closest('.item').dataset.i];
-      it[el.dataset.f] = el.dataset.f === 'valor' ? leerPesos(el.value) : el.value;
-      itemRevisado(it, el.closest('.item'));
-      tocar(); return;
+      const tarjeta = el.closest('.item');
+      itemRevisado(it, tarjeta);
+      if (el.dataset.f === 'detalle') { it.detalle = el.value; tocar(); return; }
+      if (el.dataset.f === 'cantidad') it.cantidad = leerCantidad(el);
+      else it.valor_unitario = leerPesos(el.value);
+      tarjeta.querySelector('output').textContent = textoSubtotal(it);
+      tocarMontos(); return;
     }
     if (el.dataset.te) {
       const t = x.totales_extra[+el.closest('.alt').dataset.t];
-      t[el.dataset.te] = el.dataset.te === 'valor' ? leerPesos(el.value) : el.value;
+      t[el.dataset.te] = el.dataset.te === 'valor' ? leerPesos(el.value) : el.type === 'checkbox' ? el.checked : el.value;
       tocar(); return;
     }
     if (el.dataset.tx) {
@@ -229,7 +265,8 @@ export function iniciarEditor({ onGuardar }) {
   });
   ed.addEventListener('focusout', e => {
     const el = e.target;
-    if (el.dataset.f === 'valor' || el.dataset.te === 'valor' || el.id === 'manIn') el.value = miles(leerPesos(el.value));
+    if (el.dataset.f === 'cantidad') el.value = String(q().items[+el.closest('.item').dataset.i].cantidad);
+    if (el.dataset.f === 'valor_unitario' || el.dataset.te === 'valor' || el.id === 'manIn') el.value = miles(leerPesos(el.value));
     if (el.dataset.tx) pintarTextosResumen();
   });
   ed.addEventListener('change', e => {
@@ -240,7 +277,7 @@ export function iniciarEditor({ onGuardar }) {
       $('#manIn').value = miles(x.total_manual); tocar();
     } else if (el.id === 'mostrarTotal') {
       x.mostrar_total = el.checked; tocar();
-      if (!el.checked && !x.totales_extra.length) toast('Agregue un total alternativo: el PDF necesita al menos un total.', 4000);
+      if (!el.checked && x.totales_extra.every(t => t.antes_del_total)) toast('Agregue un total alternativo: el PDF necesita al menos un total.', 4000);
     } else if (el.id === 'plantillaPdf') { x.plantilla_pdf = el.value || null; tocar(); }
   });
 
@@ -252,24 +289,26 @@ export function iniciarEditor({ onGuardar }) {
     else if (a === 'dup') it.splice(i + 1, 0, structuredClone(it[i]));
     else if (a === 'del') {
       quitado = { i, v: it[i] }; it.splice(i, 1); if (!it.length) it.push(itemVacio());
-      toast('Ítem quitado', 5000, { texto: 'Deshacer', fn: () => { if (quitado) { q().items.splice(quitado.i, 0, quitado.v); quitado = null; pintarItems(); tocar(); } } });
+      toast('Ítem quitado', 5000, { texto: 'Deshacer', fn: () => { if (quitado) { q().items.splice(quitado.i, 0, quitado.v); quitado = null; pintarItems(); tocarMontos(); } } });
     } else if (a === 'm2') {
-      const r = m2(it[i].cantidad);
-      if (!r.n) { toast('No encontré medidas tipo 2.90x3.40'); return; }
-      it[i].cantidad = it[i].cantidad.replace(/\s+$/, '') + '\n' + r.s.toFixed(2) + ' m²';
+      const r = m2(medidasDe(it[i].detalle).join('\n')); // solo las medidas: "½ x ½" o "3x1" del perfil no cuentan
+      if (!r.n) { toast('No encontré medidas tipo 2.90x3.40 en el detalle'); return; }
+      // Solo informativo: no cambia cantidad ni valores. Si ya se había sumado, reemplaza esa línea.
+      it[i].detalle = it[i].detalle.trimEnd().replace(/\n[0-9]+[.,][0-9]{2} m²$/, '') + '\n' + r.s.toFixed(2) + ' m²';
       toast(`Suma: ${r.s.toFixed(2)} m² (${r.n} medidas). Revise si alguna está en cm.`, 4000);
-    } else if (a === 'pista') { const p = pistas.get(it[i]); if (p) it[i].valor = p.valor; pistas.delete(it[i]); }
+    } else if (a === 'pista') { const p = pistas.get(it[i]); if (p) it[i].valor_unitario = p.valor; pistas.delete(it[i]); }
     else return;
-    pintarItems(); tocar();
+    pintarItems();
+    if (['dup', 'del', 'pista'].includes(a)) tocarMontos(); else tocar();
   });
 
   conectarSugerencias($('#items'), (textarea, producto) => {
     const it = q().items[+textarea.closest('.item').dataset.i];
-    it.detalle = producto.texto;
+    it.detalle = conSugerencia(it.detalle, sinMedidas(producto.texto) || producto.texto); // conserva las medidas ya escritas
     itemRevisado(it, null);
     // Pista (no se rellena sola): primero el precio base; si no hay, el último valor cotizado.
-    if (producto.precio_base !== null) pistas.set(it, { valor: producto.precio_base, etiqueta: 'Precio base' });
-    else if (producto.ultimo_valor !== null) pistas.set(it, { valor: producto.ultimo_valor, etiqueta: 'Último valor' });
+    if (producto.precio_base !== null) pistas.set(it, { valor: producto.precio_base, etiqueta: 'Precio base unitario' });
+    else if (producto.ultimo_valor !== null) pistas.set(it, { valor: producto.ultimo_valor, etiqueta: 'Último valor unitario' });
     else pistas.delete(it);
     pintarItems(); tocar();
     const nuevo = $(`#${textarea.id}`); if (nuevo) { nuevo.focus(); nuevo.setSelectionRange(nuevo.value.length, nuevo.value.length); }
@@ -280,13 +319,19 @@ export function iniciarEditor({ onGuardar }) {
     const l = $$('#items .item').pop(); l.scrollIntoView({ behavior: 'smooth', block: 'center' }); l.querySelector('textarea').focus({ preventScroll: true });
   });
   $('#addTotal').addEventListener('click', () => {
-    q().totales_extra.push({ etiqueta: '', valor: null }); pintarTotalesExtra(); tocar();
-    $$('#totalesExtra .alt input').at(-2).focus();
+    q().totales_extra.push({ etiqueta: '', valor: null, antes_del_total: false }); pintarTotalesExtra(); tocar();
+    $$('#totalesExtra .alt').at(-1).querySelector('input').focus();
   });
   $('#totalesExtra').addEventListener('click', e => {
     const b = e.target.closest('[data-a="quitarTotal"]'); if (!b) return;
     q().totales_extra.splice(+b.closest('.alt').dataset.t, 1); pintarTotalesExtra(); tocar();
   });
+  $('#totalAuto').addEventListener('click', () => {
+    const x = q(), antes = { total_manual: x.total_manual, totales_extra: x.totales_extra, mostrar_total: x.mostrar_total };
+    totalAutomatico(x); pintarTotales(); tocar();
+    toast('Total automático: suma de los ítems', 6000, { texto: 'Deshacer', fn: () => { if (q() === x) { Object.assign(x, antes); pintarTotales(); tocar(); } } });
+  });
+  $('#totalesRevisados').addEventListener('click', () => { montosTocados = false; totales(); });
   $('#plantillasCond').addEventListener('click', e => {
     const b = e.target.closest('[data-p]'); if (!b) return;
     const p = estado.cfg.plantillas_condiciones[+b.dataset.p], x = q();

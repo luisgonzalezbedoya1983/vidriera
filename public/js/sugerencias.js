@@ -1,6 +1,7 @@
 // Sugerencias del catálogo al escribir el Detalle de un ítem (combobox accesible con teclado y táctil).
 import { api } from './api.js';
 import { money } from './formato.js';
+import { sinMedidas } from './medidas.js';
 import { debounce, h } from './ui.js';
 
 let lista = null;        // <ul role="listbox"> visible
@@ -45,7 +46,7 @@ function mostrar(textarea, productos) {
     h('span', { class: 'sug-t' }, p.favorito ? '★ ' + p.texto : p.texto),
     h('span', { class: 'sug-m' }, [
       p.veces_usado ? `Usado ${p.veces_usado} ${p.veces_usado === 1 ? 'vez' : 'veces'}` : 'Del catálogo',
-      p.precio_base !== null ? ` · precio base: ${money(p.precio_base)}` : p.ultimo_valor !== null ? ` · último valor: ${money(p.ultimo_valor)}` : '',
+      p.precio_base !== null ? ` · precio base unitario: ${money(p.precio_base)}` : p.ultimo_valor !== null ? ` · último valor unitario: ${money(p.ultimo_valor)}` : '',
     ].join('')))));
   textarea.setAttribute('aria-controls', id);
   textarea.setAttribute('aria-expanded', 'true');
@@ -53,7 +54,7 @@ function mostrar(textarea, productos) {
 }
 
 const buscar = debounce(async textarea => {
-  const q = textarea.value.trim();
+  const q = sinMedidas(textarea.value); // las medidas escritas en el detalle no cuentan para buscar
   const n = ++pedido;
   if (q.length < 2) { cerrar(); return; }
   try {

@@ -2,7 +2,7 @@
 
 Desde la 0.5.0 las medidas se escriben dentro del detalle del ítem, y el catálogo NUNCA debe guardarlas.
 Se quitan dimensiones ("2.90x3.40=1", "267x 48.6 alto 139", "220x 73"), áreas ("78.68 m²"), longitudes
-("2.50 mts"), conteos ("18 unidades", "Total 6 cuerpos fijos") y las líneas que quedan vacías. Se conserva
+("2.50 mts"), conteos ("18 unidades", "Total 6 cuerpos fijos", "Cantidad: 2 ventanas") y las líneas que quedan vacías. Se conserva
 lo que describe el producto: "ref 744", "3+3", "½ x ½", "1/2 x 1/2", "4 mm", "cal. 4 mm", "4 cuerpos",
 "tubular 3x1".
 
@@ -38,7 +38,7 @@ _AREA = re.compile(
 _LONGITUD = re.compile(
     rf"(?<![0-9.,/+])(?:de\s+)?{_NUM}\s*(?:cms?|mts?|mtrs?|metros?|m)(?![0-9a-záéíóúñ²/])", re.IGNORECASE
 )
-_TOTAL = re.compile(rf"\btotal\s*:?\s*{_NUM}\b[^\n,.;]*", re.IGNORECASE)
+_TOTAL = re.compile(rf"\b(?:total|cant(?:idad)?\s*:)\s*:?\s*{_NUM}\b[^\n,.;]*", re.IGNORECASE)
 _CONTEO = re.compile(
     r"(?<![0-9.,/+])[0-9]+\s*(?:unidades|unidad|unds?|uds?|piezas?|pzas?|pzs?|juegos?|jgos?)\b\.?",
     re.IGNORECASE,
