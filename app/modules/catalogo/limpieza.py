@@ -2,9 +2,9 @@
 
 Desde la 0.5.0 las medidas se escriben dentro del detalle del ítem, y el catálogo NUNCA debe guardarlas.
 Se quitan dimensiones ("2.90x3.40=1", "267x 48.6 alto 139", "220x 73"), áreas ("78.68 m²"), longitudes
-("2.50 mts"), conteos ("18 unidades", "Total 6 cuerpos fijos", "Cantidad: 2 ventanas") y las líneas que quedan vacías. Se conserva
-lo que describe el producto: "ref 744", "3+3", "½ x ½", "1/2 x 1/2", "4 mm", "cal. 4 mm", "4 cuerpos",
-"tubular 3x1".
+("2.50 mts"), conteos ("18 unidades", "Total 6 cuerpos fijos", "Cantidad: 2 ventanas") y las líneas que
+quedan vacías. Se conserva lo que describe el producto: "ref 744", "3+3", "½ x ½", "1/2 x 1/2", "4 mm",
+"cal. 4 mm", "4 cuerpos", "tubular 3x1".
 
 Si no hay nada que quitar, devuelve el texto tal cual (sin espacios a los lados). `public/js/medidas.js` tiene
 la misma regla para el navegador; las dos se prueban con los mismos casos (tests/datos/medidas.json).

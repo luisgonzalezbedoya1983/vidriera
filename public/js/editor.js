@@ -44,6 +44,7 @@ export function totales() {
   const x = q();
   $('#totBig').textContent = money(totalPrincipal(x));
   $('#totBar').textContent = money(totalMostrado(x));
+  $('#totBar').classList.toggle('largo', $('#totBar').textContent.length > 12);
   $('#barLbl').textContent = x.numero ? 'Total · N° ' + numTxt(x.numero) : 'Total';
   // Subtotal, descuento, IVA y total de una factura son fijos: no se recalculan al editar los ítems.
   const viejo = subtotalDesactualizado(x);
@@ -73,7 +74,7 @@ function pintarItems() {
         h('button', { class: 'btn sm', type: 'button', dataset: { a: 'dup' } }, 'Duplicar'),
         h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'del' } }, 'Quitar'))),
       duda ? h('p', { class: 'lec-aviso' }, `Lectura ${DUDA[duda.confianza] || 'por revisar'}${duda.nota ? ': ' + duda.nota : ''}`) : null,
-      h('label', {}, 'Detalle ', h('small', {}, 'incluya aquí las medidas, una por línea'), h('textarea', { id: `det-${i}`, dataset: { f: 'detalle' }, rows: 5, maxlength: 6000, autocomplete: 'off', placeholder: 'Ventanería en aluminio ref 8025 color negro, vidrio laminado 3+3 incoloro\n2.90x3.40=1', value: it.detalle })),
+      h('label', {}, 'Detalle ', h('small', {}, 'incluya aquí las medidas, una por línea'), h('textarea', { id: `det-${i}`, dataset: { f: 'detalle' }, rows: 6, maxlength: 6000, autocomplete: 'off', placeholder: 'Ventanería en aluminio ref 8025 color negro, vidrio laminado 3+3 incoloro\n2.90x3.40=1', value: it.detalle })),
       h('button', { class: 'link', type: 'button', dataset: { a: 'm2' } }, 'Sumar m² de las medidas del detalle'),
       h('div', { class: 'montos' },
         h('label', {}, 'Cantidad', h('input', { dataset: { f: 'cantidad' }, inputmode: 'numeric', autocomplete: 'off', maxlength: 6, value: String(it.cantidad) })),
@@ -98,7 +99,7 @@ function pintarTotalesExtra() {
     h('label', {}, 'Etiqueta', h('input', { dataset: { te: 'etiqueta' }, maxlength: 120, placeholder: 'TOTAL CON VIDRIO ESPEJO', value: t.etiqueta })),
     h('label', {}, 'Valor', h('input', { dataset: { te: 'valor' }, inputmode: 'numeric', autocomplete: 'off', placeholder: '0', value: miles(t.valor) })),
     h('button', { class: 'btn sm danger', type: 'button', dataset: { a: 'quitarTotal' } }, 'Quitar'),
-    h('label', { class: 'chk' }, h('input', { type: 'checkbox', dataset: { te: 'antes_del_total' }, checked: !!t.antes_del_total }), 'Va antes del TOTAL (subtotal, descuento, IVA)'),
+    h('label', { class: 'chk' }, h('input', { type: 'checkbox', dataset: { te: 'antes_del_total' }, checked: !!t.antes_del_total }), 'Va antes del TOTAL'),
   )));
 }
 

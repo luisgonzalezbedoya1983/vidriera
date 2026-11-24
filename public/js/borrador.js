@@ -87,7 +87,7 @@ export function lecturaABorrador(r, config, hoy) {
     avisos.advertencias.push('No se encontraron ítems en el documento.');
   }
   const sinValor = items.filter(i => i.valor_unitario === null && i.detalle).length;
-  if (sinValor) avisos.advertencias.push(`${sinValor} ítem${sinValor > 1 ? 's' : ''} sin valor: complételos antes de guardar.`);
+  if (sinValor) avisos.advertencias.push(`${sinValor} ítem${sinValor > 1 ? 's' : ''} sin valor: complételo${sinValor > 1 ? 's' : ''} antes de guardar.`);
 
   let fecha = r.fecha_iso || null;
   if (!fecha) {
