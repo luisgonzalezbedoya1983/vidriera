@@ -131,19 +131,19 @@ export async function profesional(x, assets) {
   // ---------------------------------------------------------------- totales (a la derecha)
   // SUBTOTAL, DESCUENTO e IVA antes de la fila TOTAL; los alternativos, después.
   y += 8;
-  const filaTotal = (etiqueta, valor, principal) => {
+  const filaTotal = (etiqueta, valor, principal, compacta = false) => {
     const ls = wrap(etiqueta || '', B, 10, XU - X2 - 16);
-    const h = Math.max(24, 10 + ls.length * 12.5);
+    const b0 = compacta ? 14 : 16, h = Math.max(compacta ? 20 : 24, b0 - 6 + ls.length * 12.5);
     if (y + h > BOT) { nuevaPagina(); }
     if (principal) rect(X2, y, X4 - X2, h, AZUL);
     else { rect(X2, y, X4 - X2, h, SUAVE); ln(X2, y + h, X4, y + h, .8, AZUL); }
     const color = principal ? BLANCO : TINTA;
-    ls.forEach((l, j) => TR(l, XU - 8, y + 16 + j * 12.5, 10, B, principal ? BLANCO : AZUL));
-    monto(money(valor), X4, y + 16, 11, B, X4 - XU - 12, color);
-    y += h + 4;
+    ls.forEach((l, j) => TR(l, XU - 8, y + b0 + j * 12.5, 10, B, principal ? BLANCO : AZUL));
+    monto(money(valor), X4, y + b0, 11, B, X4 - XU - 12, color);
+    y += h + (compacta ? 2 : 4);
   };
   const extras = x.totales_extra || [];
-  for (const te of extras) if (te.antes_del_total) filaTotal(te.etiqueta, te.valor, false);
+  for (const te of extras) if (te.antes_del_total) filaTotal(te.etiqueta, te.valor, false, true);
   if (x.mostrar_total !== false) filaTotal(t.total, x.total, true);
   for (const te of extras) if (!te.antes_del_total) filaTotal(te.etiqueta, te.valor, false);
 
