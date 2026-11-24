@@ -694,3 +694,16 @@ def test_no_se_vincula_una_lectura_de_otra_empresa(cliente: TestClient, otra_emp
     assert r.status_code == 404
     assert otra_empresa.get(f"/api/cotizaciones/{propia['id']}").json()["cliente"] == "Propia"
     assert cliente.get(f"/api/lecturas/{lectura['id']}").json()["cotizacion_id"] is None
+
+
+def test_catalogo_desde_lectura_nunca_guarda_medidas(cliente: TestClient) -> None:
+    lid = subir(cliente, foto()).json()["id"]
+    items = [
+        {"detalle": "Ventana fija ref 744\n1.20x1.50=2\nCantidad: 2 ventanas", "precio_base": 850_000},
+        {"detalle": "1.20x1.50=2", "precio_base": 5},
+    ]
+    r = cliente.post(f"/api/lecturas/{lid}/catalogo", json={"items": items})
+    assert r.status_code == 200, r.text
+    assert [x["resultado"] for x in r.json()] == ["creado", "sin_texto"]
+    p = cliente.get("/api/catalogo", params={"q": "ventana fija ref 744"}).json()["items"]
+    assert [(x["texto"], x["precio_base"]) for x in p] == [("Ventana fija ref 744", 850_000)]

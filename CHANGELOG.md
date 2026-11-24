@@ -7,6 +7,38 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.5.0] - 2026-11-24
+
+### Cambiado
+
+- **Ítems con cantidad entera y valor unitario.** Las medidas van dentro del detalle y no entran en ningún
+  cálculo; el subtotal (cantidad × valor unitario) lo calcula siempre el servidor. La API ya no recibe `valor` ni
+  cantidad en texto, y rechaza decimales, textos, booleanos, 0 y negativos.
+- **PDF con 4 columnas** (Detalle | Cantidad | Valor unitario | Total) en las dos plantillas, con el encabezado
+  "Valor unitario" configurable. Los valores grandes se achican para caber en su columna.
+- **Las versiones enviadas antes se descargan idénticas** (3 columnas): el documento lleva su esquema (3) y el
+  dibujo anterior quedó congelado en `clasica_v2.js` y `profesional_v2.js`.
+- **IVA y descuento de una factura leída** (reemplaza la regla del ADR-024): el TOTAL es el total final que paga
+  el cliente y SUBTOTAL, DESCUENTO e IVA son filas antes del TOTAL. Un IVA cuyo valor no se leyó no se inventa.
+- **Catálogo:** nunca guarda medidas (al aprender, a mano o desde una lectura); `ultimo_valor` y `precio_base`
+  son valores unitarios. Elegir una sugerencia conserva las medidas ya escritas.
+- Borrador de factura: detalle con las medidas, cantidad entera y valor unitario; si no cuadra se conserva el
+  total leído de la línea, la cantidad leída va al detalle y se avisa.
+- Respaldo JSON formato 2. El CSV muestra cantidad × unitario = subtotal y separa las filas antes del TOTAL.
+- El detalle admite hasta 6000 caracteres.
+
+### Agregado
+
+- Editor: cantidad, valor unitario y subtotal en vivo; "Sumar m²" lee las medidas del detalle. Aviso cuando los
+  totales fijos ya no corresponden a los ítems, con "Volver al total automático".
+- `cotizacion_totales.antes_del_total` y `GET /api/export_items.csv` (una fila por ítem).
+- Migración 0006 con datos (los totales no cambian y no se pierde texto) y conversión de los borradores guardados
+  en el navegador. ADR-025.
+
+### Corregido
+
+- La barra inferior cortaba los totales grandes a 360 px.
+
 ## [0.4.0] - 2026-11-24
 
 ### Agregado
