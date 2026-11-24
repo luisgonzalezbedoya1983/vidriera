@@ -1,6 +1,7 @@
 """Hace UNA lectura real con Claude (gasta tokens de la cuenta). Requiere ANTHROPIC_API_KEY.
 
 Uso:  .venv/bin/python scripts/probar_lectura.py <foto.jpg | cotizacion.pdf> [--modelo claude-haiku-5-5]
+          [--json lectura.json]     # guarda el resultado; luego: make borrador json=lectura.json
 
 No guarda nada en la base de datos: imprime el resultado, los tokens usados, el costo estimado y el
 request_id. La foto se reduce igual que en el navegador (lado largo máximo LECTURA_MAX_LADO, JPEG 0,85)
@@ -22,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.modules.lecturas.archivos import TIPO_PDF, validar_archivo
 from app.modules.lecturas.extractores import ErrorLectura, ExtractorClaude
+from app.modules.lecturas.reglas import completar
 
 PRECIOS_POR_MILLON = {  # USD (entrada, salida)
     "claude-haiku-5-5": (0.10, 0.50),
@@ -50,6 +52,7 @@ def main() -> int:
     p.add_argument("--modelo", default=os.environ.get("LECTURA_MODELO", "claude-haiku-5-5"))
     p.add_argument("--effort", default=os.environ.get("LECTURA_EFFORT", "low"))
     p.add_argument("--max-lado", type=int, default=int(os.environ.get("LECTURA_MAX_LADO", "1568")))
+    p.add_argument("--json", type=Path, default=None, help="guarda la lectura en este archivo")
     args = p.parse_args()
     if not os.environ.get("ANTHROPIC_API_KEY"):
         print("Falta ANTHROPIC_API_KEY.", file=sys.stderr)
@@ -64,7 +67,11 @@ def main() -> int:
     except ErrorLectura as exc:
         print(f"Error: {exc.mensaje} ({exc.codigo}) uso={exc.uso}", file=sys.stderr)
         return 1
-    print(json.dumps(resultado.datos.model_dump(), ensure_ascii=False, indent=2))
+    # Igual que el servidor: aplica las reglas de la aplicación (unitario × cantidad).
+    texto = json.dumps(completar(resultado.datos).model_dump(mode="json"), ensure_ascii=False, indent=2)
+    print(texto)
+    if args.json:
+        args.json.write_text(texto, encoding="utf-8")
     uso = resultado.uso
     entrada, salida = PRECIOS_POR_MILLON.get(uso.modelo, (0.0, 0.0))
     costo = (uso.tokens_entrada or 0) * entrada / 1e6 + (uso.tokens_salida or 0) * salida / 1e6

@@ -24,6 +24,7 @@ from app.modules.cotizaciones.schemas import (
     VersionResumen,
 )
 from app.modules.empresas.service import ArchivosServicio
+from app.modules.lecturas.vinculos import VinculoLecturas
 from app.shared.fechas import ahora_utc, fecha_corta, hoy_colombia
 from app.shared.paginacion import Pagina
 from app.shared.secuencias import siguiente_valor
@@ -55,6 +56,7 @@ class CotizacionesServicio:
         catalogo: CatalogoServicio,
         configuracion: ConfiguracionServicio,
         archivos: ArchivosServicio,
+        lecturas: VinculoLecturas,
     ) -> None:
         self.db = db
         self.empresa_id = ctx.empresa_id
@@ -62,6 +64,7 @@ class CotizacionesServicio:
         self.catalogo = catalogo
         self.configuracion = configuracion
         self.archivos = archivos
+        self.lecturas = lecturas
 
     # ------------------------------------------------------------ consultas
     def _obtener(self, cotizacion_id: int) -> Cotizacion:
@@ -111,29 +114,51 @@ class CotizacionesServicio:
         cot.plantilla_pdf = datos.plantilla_pdf
         cot.dias_validez = datos.dias_validez
         cot.textos = dict(datos.textos)
+        # El origen se fija una vez; la lectura debe ser de esta empresa (si no, 404 y no se guarda nada).
+        if datos.lectura_id is not None and cot.lectura_id is None:
+            self.lecturas.validar(datos.lectura_id)
+            cot.lectura_id = datos.lectura_id
         cot.items = [
             CotizacionItem(
-                empresa_id=self.empresa_id, orden=i, detalle=it.detalle, cantidad=it.cantidad, valor=it.valor
+                empresa_id=self.empresa_id,
+                orden=i,
+                detalle=it.detalle,
+                cantidad=it.cantidad,
+                valor_unitario=it.valor_unitario,
             )
             for i, it in enumerate(datos.items)
         ]
         cot.totales_extra = [
-            CotizacionTotal(empresa_id=self.empresa_id, orden=i, etiqueta=t.etiqueta, valor=t.valor)
+            CotizacionTotal(
+                empresa_id=self.empresa_id,
+                orden=i,
+                etiqueta=t.etiqueta,
+                valor=t.valor,
+                antes_del_total=t.antes_del_total,
+            )
             for i, t in enumerate(datos.totales_extra)
         ]
         cot.actualizada = ahora
         cot.busqueda = texto_busqueda(cot)
 
     def _aprender(self, datos: CotizacionEntrada, claves_previas: set[str], ahora: datetime) -> None:
-        # Solo el detalle y el valor: las medidas (columna Cantidad) nunca van al catálogo.
-        usos = [UsoProducto(texto=i.detalle, valor=i.valor) for i in datos.items if i.detalle.strip()]
+        # Solo el detalle (el catálogo le quita las medidas) y el valor unitario.
+        usos = [
+            UsoProducto(texto=i.detalle, valor=i.valor_unitario) for i in datos.items if i.detalle.strip()
+        ]
         self.catalogo.registrar_usos(usos, claves_previas=claves_previas, cuando=ahora)
+
+    def _vincular_lectura(self, cot: Cotizacion) -> None:
+        if cot.lectura_id is not None:
+            self.db.flush()  # para tener cot.id
+            self.lecturas.vincular(cot.lectura_id, cot.id)
 
     def crear(self, datos: CotizacionEntrada) -> CotizacionSalida:
         ahora = ahora_utc()
         cot = Cotizacion(numero=siguiente_valor(self.db, self.empresa_id, SECUENCIA), creada=ahora, envios=0)
         self._aplicar(cot, datos, ahora)
         self.repo.agregar(cot)
+        self._vincular_lectura(cot)
         self._aprender(datos, set(), ahora)
         self.db.commit()
         return CotizacionSalida.model_validate(cot)
@@ -145,8 +170,9 @@ class CotizacionesServicio:
         ahora = ahora_utc()
         claves_previas = {c for c in (clave_de(i.detalle) for i in cot.items) if c}
         self._aplicar(cot, datos, ahora)
-        self._aprender(datos, claves_previas, ahora)
         try:
+            self._vincular_lectura(cot)
+            self._aprender(datos, claves_previas, ahora)
             self.db.commit()
         except StaleDataError as exc:
             self.db.rollback()

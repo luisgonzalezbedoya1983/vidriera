@@ -67,7 +67,7 @@ input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible
 .btn.armed { background: var(--acc); border-color: var(--acc); color: #fff; }
 .btn:disabled { opacity: .6; cursor: progress; }
 .link { background: none; border: 0; color: var(--pri); font: inherit; font-size: 14px; font-weight: 600; padding: 4px 0 10px; cursor: pointer; }
-.tot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
 .tot b { font-size: clamp(24px, 7vw, 32px); white-space: nowrap; }
 .chk { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); font-weight: 500; margin: 8px 0; }
 .chk input { width: 20px; height: 20px; min-height: 0; margin: 0; flex: none; }
@@ -75,7 +75,8 @@ input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible
 .bin { max-width: 720px; margin: auto; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; }
 .bin .t { flex: 1; line-height: 1.15; }
 .bin .t span { font-size: 12px; color: var(--mute); display: block; }
-.bin .t b { font-size: 19px; white-space: nowrap; }
+.bin .t b { display: block; font-size: 19px; white-space: nowrap; }
+.bin .t b.largo { white-space: normal; overflow-wrap: anywhere; }
 .pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--pri2); color: var(--pri); white-space: nowrap; }
 .pill.warn { color: var(--acc); }
 .editing { font-size: 14px; color: var(--mute); margin: 0 0 12px; }
@@ -103,9 +104,25 @@ input:focus, textarea:focus, select:focus, button:focus-visible, a:focus-visible
 details summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 details[open] summary { margin-bottom: 10px; }
 
+/* Cantidad, valor unitario y subtotal del ítem */
+.montos { display: grid; grid-template-columns: minmax(0, 6.5em) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.montos.dos { grid-template-columns: minmax(0, 6.5em) minmax(0, 1fr); }
+.montos label { margin: 0 0 10px; }
+.subt { margin-bottom: 10px; font-size: 13px; font-weight: 600; color: var(--mute); }
+.subt output { display: block; margin-top: 4px; padding: 10px 0; font-size: 18px; line-height: 1.4; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .montos { grid-template-columns: minmax(0, 5.5em) minmax(0, 1fr); }
+  .montos .subt { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-top: 1px dashed var(--line); padding-top: 6px; }
+  .montos .subt output { margin: 0; padding: 0; }
+}
+.aviso-totales { border: 1px solid var(--acc); border-left-width: 5px; border-radius: 12px; padding: 10px 12px; margin: 8px 0 12px; font-size: 14px; }
+.aviso-totales p { margin: 0 0 8px; overflow-wrap: anywhere; }
+
 /* Totales alternativos */
 .alt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9em) auto; gap: 8px; align-items: end; margin-bottom: 8px; }
 .alt label { margin: 0; }
+.alt .chk { grid-column: 1 / -1; font-size: 13px; }
+.alt + .alt { border-top: 1px dashed var(--line); padding-top: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 
 /* Sugerencias del catálogo */
@@ -143,8 +160,13 @@ details[open] summary { margin-bottom: 10px; }
   .hin h1 { font-size: 17px; }
   .tabs { padding: 0 8px; gap: 0; }
   .tabs button { font-size: 14px; }
-  .alt { grid-template-columns: minmax(0, 1fr) minmax(0, 7.5em); }
-  .alt .btn { grid-column: 1 / -1; }
+  .alt { grid-template-columns: minmax(0, 1fr) minmax(0, 8em); }
+  .alt .chk { grid-column: 1; order: 1; margin: 0; align-self: center; }
+  .alt .btn { order: 2; align-self: center; }
+  .bin { gap: 8px; }
+  .bin .btn { padding: 8px; font-size: 15px; }
+  .bin .t b { font-size: 16px; }
+  .bin .t b.largo { font-size: 14px; }
 }
 
 /* Multiempresa: cuenta, logo y firma, usuarios, empresas */
@@ -176,3 +198,12 @@ label.btn.pri { color: #fff; }
 .lec-existe { font-size: 13px; color: var(--mute); margin: -4px 0 8px; }
 .limite { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
 .limite input { width: 7.5em; margin: 0; min-height: 36px; padding: 6px 8px; }
+
+/* Borrador creado desde una factura leída */
+.factura { margin-bottom: 12px; border-color: var(--pri); color: var(--pri); white-space: normal; }
+.aviso-lectura { background: var(--card); border: 1px solid var(--acc); border-left-width: 5px; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; overflow-wrap: anywhere; }
+.aviso-lectura summary { color: var(--acc); }
+.aviso-lectura ul { margin: 0 0 10px; padding-left: 18px; }
+.aviso-lectura li { margin-bottom: 4px; }
+.item.revisar { border-color: var(--acc); box-shadow: inset 4px 0 0 var(--acc); }
+.item.revisar .lec-aviso { margin-top: 0; }

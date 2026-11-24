@@ -62,7 +62,7 @@ export function iniciarLista() {
         const go = async () => {
           const base = await traer(id), nueva = blank();
           Object.assign(nueva, {
-            ...base, id: null, numero: null, version: null, envios: 0, fecha: hoy(), cliente: '', empresa: '', cedula: '',
+            ...base, id: null, numero: null, version: null, envios: 0, lectura_id: null, fecha: hoy(), cliente: '', empresa: '', cedula: '',
             items: structuredClone(base.items), totales_extra: structuredClone(base.totales_extra), textos: { ...base.textos },
           });
           abrir(nueva, { sucia: true }); vista('ed'); toast('Copia lista: cambie el cliente y los ítems', 3500);

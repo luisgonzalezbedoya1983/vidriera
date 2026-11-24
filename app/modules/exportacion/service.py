@@ -14,7 +14,7 @@ from app.modules.cotizaciones.service import CotizacionesServicio
 from app.shared.dinero import formatear_pesos
 from app.shared.fechas import a_hora_colombia, ahora_utc
 
-FORMATO_RESPALDO = 1
+FORMATO_RESPALDO = 2  # 2 (0.5.0): ítems con cantidad entera, valor unitario y subtotal
 COLUMNAS_CSV = [
     "Número",
     "Fecha",
@@ -28,12 +28,24 @@ COLUMNAS_CSV = [
     "Total",
     "Total escrito a mano",
     "Muestra fila TOTAL",
+    "Subtotal, descuento e IVA",
     "Totales alternativos",
     "Total mostrado",
     "Veces enviada",
     "Plantilla PDF",
     "Creada",
     "Actualizada",
+]
+COLUMNAS_CSV_ITEMS = [
+    "Número",
+    "Fecha",
+    "Cliente",
+    "Proyecto",
+    "Ítem",
+    "Detalle",
+    "Cantidad",
+    "Valor unitario",
+    "Subtotal",
 ]
 _PELIGROSOS = ("=", "+", "-", "@", "\t", "\r")
 
@@ -49,14 +61,27 @@ def _hora_local(momento: datetime) -> str:
     return a_hora_colombia(momento).strftime("%Y-%m-%d %H:%M")
 
 
+def _una_linea(texto: str) -> str:
+    return " / ".join(linea.strip() for linea in texto.splitlines() if linea.strip())
+
+
 def fila_csv(c: CotizacionSalida) -> list[Any]:
     items = " | ".join(
-        f"{n}) {' / '.join(linea.strip() for linea in i.detalle.splitlines() if linea.strip())}"
-        + (f" — {formatear_pesos(i.valor)}" if i.valor is not None else "")
+        f"{n}) {_una_linea(i.detalle)}"
+        + (
+            f" — {i.cantidad} × {formatear_pesos(i.valor_unitario)} = {formatear_pesos(i.subtotal)}"
+            if i.valor_unitario is not None and i.subtotal is not None
+            else f" — {i.cantidad}"
+        )
         for n, i in enumerate(c.items, start=1)
-        if i.detalle.strip() or i.valor is not None
+        if i.detalle.strip() or i.valor_unitario is not None
     )
-    alternativos = " | ".join(f"{t.etiqueta}: {formatear_pesos(t.valor)}" for t in c.totales_extra)
+    antes = " | ".join(
+        f"{t.etiqueta}: {formatear_pesos(t.valor)}" for t in c.totales_extra if t.antes_del_total
+    )
+    alternativos = " | ".join(
+        f"{t.etiqueta}: {formatear_pesos(t.valor)}" for t in c.totales_extra if not t.antes_del_total
+    )
     return [
         c.numero_texto,
         c.fecha.isoformat() if c.fecha else "",
@@ -70,6 +95,7 @@ def fila_csv(c: CotizacionSalida) -> list[Any]:
         c.total,
         c.total_manual if c.total_manual is not None else "",
         "Sí" if c.mostrar_total else "No",
+        antes,
         alternativos,
         c.total_mostrado,
         c.envios,
@@ -111,3 +137,24 @@ class ExportacionServicio:
         for c in self.cotizaciones.vigentes():
             escritor.writerow([celda_segura(v) for v in fila_csv(c)])
         return "﻿" + salida.getvalue()
+
+    def csv_items(self) -> str:
+        """CSV con una fila por ítem: cantidad, valor unitario y subtotal en números."""
+        salida = io.StringIO()
+        escritor = csv.writer(salida, delimiter=";", quoting=csv.QUOTE_MINIMAL, lineterminator="\r\n")
+        escritor.writerow(COLUMNAS_CSV_ITEMS)
+        for c in self.cotizaciones.vigentes():
+            for n, i in enumerate(c.items, start=1):
+                fila = [
+                    c.numero_texto,
+                    c.fecha.isoformat() if c.fecha else "",
+                    c.cliente,
+                    c.proyecto,
+                    n,
+                    i.detalle,
+                    i.cantidad,
+                    i.valor_unitario if i.valor_unitario is not None else "",
+                    i.subtotal if i.subtotal is not None else "",
+                ]
+                escritor.writerow([celda_segura(v) for v in fila])
+        return "\ufeff" + salida.getvalue()

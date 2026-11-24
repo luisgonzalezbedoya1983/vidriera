@@ -15,26 +15,30 @@ con git en [`CONTRIBUTING.md`](CONTRIBUTING.md).
 ## Funciones
 
 - Cotización con cliente, **empresa (opcional)**, cédula/NIT, proyecto, ciudad, fecha, texto de entrada,
-  ítems (detalle, cantidad/medidas, valor), total automático o manual, **totales alternativos**
+  ítems (**detalle con las medidas, cantidad entera, valor unitario** y subtotal calculado), total automático o
+  manual, filas antes del TOTAL (subtotal, descuento, IVA) y **totales alternativos**
   (p. ej. "TOTAL VIDRIO TRANSPARENTE" y "TOTAL CON VIDRIO ESPEJO") y condiciones.
 - Número consecutivo (001, 002…) asignado por el servidor de forma atómica.
-- "Sumar m²" de líneas tipo `2.90x3.40=1`. Dinero en formato colombiano: `$23.443.000`.
+- "Sumar m²" de las medidas del detalle (`2.90x3.40=1`): es informativo, no entra en ningún cálculo. Dinero en formato colombiano: `$23.443.000`.
 - **Guardadas:** búsqueda sin tildes ni mayúsculas por nombre, empresa, cédula, proyecto, número o fecha;
   abrir y editar, usar como base, eliminar (borrado lógico).
 - **Versiones enviadas:** cada PDF generado queda guardado (inmutable) y se puede volver a descargar
   idéntico aunque después cambien la cotización o los ajustes.
-- **Plantillas de PDF:** `Clásica` (idéntica al prototipo, por defecto) y `Profesional`. Se elige en
+- **Plantillas de PDF:** `Clásica` (por defecto) y `Profesional`, con 4 columnas: Detalle | Cantidad | Valor
+  unitario | Total. Las versiones enviadas antes de la 0.5.0 se descargan idénticas, con 3. Se elige en
   Ajustes y se puede cambiar por cotización.
 - **Textos editables:** todos los textos fijos del PDF ("SEÑOR:", "C.C./NIT:", encabezados, "TOTAL",
   cargo, nombre, teléfono, "COTIZACIÓN", "Válida hasta"…) salen de Ajustes y cada cotización puede
   cambiar cualquiera ("Personalizar textos de esta cotización").
 - **Plantillas de condiciones** con nombre ("Estándar 15 días", "Rápida 8 días") que se aplican con un toque.
-- **Catálogo que se alimenta solo:** el detalle de cada ítem guardado entra al catálogo (sin las medidas)
+- **Catálogo que se alimenta solo:** el detalle de cada ítem guardado entra al catálogo (siempre sin las medidas,
+  con el valor unitario)
   y aparece como sugerencia al escribir. Pestaña "Catálogo" para editar, marcar favoritos, ocultar,
   eliminar y agregar productos a mano.
 - Borrador local (no se pierde lo escrito si se cierra el navegador) con aviso de "cambios sin guardar".
 - Compartir con `navigator.share` (WhatsApp) o descargar. Nombre: `COTIZACION_<PROYECTO>_<NNN>.pdf`.
-- PWA instalable; modo claro/oscuro; respaldo en JSON (completo) y CSV (Excel).
+- PWA instalable; modo claro/oscuro; respaldo en JSON (completo) y CSV (Excel): una fila
+  por cotización o una por ítem (cantidad, valor unitario y subtotal).
 - **Multiempresa:** cada empresa (vidriería) tiene sus usuarios, cotizaciones, catálogo, configuración,
   consecutivo, logo y firma, totalmente aislados. Roles: superadministrador (plataforma), administrador
   (todo en su empresa) y vendedor (cotizaciones y catálogo).
@@ -228,6 +232,26 @@ la terminal (gasta tokens): `ANTHROPIC_API_KEY=... .venv/bin/python scripts/prob
 Límites: archivo de 8 MB como máximo (JPEG, PNG, WEBP o PDF de hasta 10 páginas, validados por su
 contenido), N lecturas al mes por empresa (cuentan también las que fallan después de llamar a la API; las
 rechazadas por tamaño o tipo no). La foto o el PDF se procesan en memoria y se descartan; ver ADR-022.
+
+### De una factura a mano a un borrador
+
+En la pestaña Cotización, "🧾 Crear desde factura o cotización manual" abre la cámara (o la galería, o un PDF),
+lee el documento y llena un **borrador nuevo sin guardar**: cliente, cédula/NIT, obra, ciudad, fecha, ítems,
+condiciones y totales (con IVA o descuento, el TOTAL es el total final que paga el cliente y SUBTOTAL, DESCUENTO
+e IVA quedan como filas antes del TOTAL; reglas en el ADR-025). Esos totales son fijos: si se cambian los ítems,
+la app avisa y permite volver al total automático. Arriba aparecen los avisos y los ítems dudosos quedan resaltados hasta que
+se editan. Usa el mismo cupo mensual de lecturas.
+
+Para revisar el mapeo sin la app: `.venv/bin/python scripts/probar_lectura.py foto.jpg --json lectura.json`
+(gasta tokens) y `make borrador json=lectura.json`. Pruebas del mapeo: `make test-js` (también en `make test`).
+
+## Actualizar producción a 0.5.0 (cantidad y valor unitario)
+
+La migración 0006 convierte los ítems guardados (ADR-025): el total de cada cotización no cambia, ningún texto se
+pierde y las versiones enviadas no se tocan. Se aplica sola al arrancar. **Antes de desplegar, haga el respaldo**
+de la base como en el paso 1 de la sección siguiente (con otro nombre de archivo). La vuelta atrás
+(`alembic downgrade 0005`) conserva los totales, pero las medidas que pasaron al detalle se quedan ahí: para
+volver exactamente a como estaba, use el respaldo.
 
 ## Actualizar producción a 0.2.0 (usuarios y empresas)
 

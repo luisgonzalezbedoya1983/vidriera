@@ -109,7 +109,7 @@ nunca de su repositorio.
 
 - **Decisión:** módulo `catalogo` (semilla del futuro "Productos y precios"). Al guardar una cotización,
   el servicio de cotizaciones llama a `CatalogoServicio.registrar_usos` con el **detalle** y el valor de
-  cada ítem (nunca la cantidad/medidas). Deduplica por `clave = sha256(texto normalizado)` (índice único
+  cada ítem (nunca las medidas; desde la 0.5.0 el valor es unitario y el detalle se limpia, ADR-025). Deduplica por `clave = sha256(texto normalizado)` (índice único
   portable aunque el texto sea largo). `veces_usado` sube solo cuando el detalle es nuevo en esa
   cotización (guardar varias veces no infla). Guarda `ultimo_uso` y `ultimo_valor` (pista, no se rellena
   solo). Eliminar = marca `ignorado` (no vuelve a aparecer al aprender); ocultar = no se sugiere pero
@@ -123,7 +123,8 @@ nunca de su repositorio.
   un campo. Cada cotización guarda solo sus diferencias (`textos_personalizados`, JSON). Plantillas de PDF
   en `public/js/pdf/` (`clasica` = prototipo sin cambios; `profesional` = propuesta) registradas en
   `pdf/index.js`; la plantilla se elige en Ajustes y se puede cambiar por cotización.
-- **Consecuencias:** sin empresa ni totales alternativos, la plantilla clásica produce **el mismo PDF que
+- **Consecuencias** (desde la 0.5.0 vale para `clasica_v2.js`, la de 3 columnas, ADR-025): sin empresa ni totales
+  alternativos, la plantilla clásica produce **el mismo PDF que
   `makePdf` del prototipo** (verificado comparando los flujos de contenido: idénticos salvo la fecha de
   creación del archivo).
 
@@ -317,3 +318,66 @@ nunca de su repositorio.
   con los parámetros mínimos recomendados por OWASP: m = 19 MiB, t = 2, p = 1 (`ARGON2_*` configurables).
   Los hashes guardan sus parámetros, así que hashes viejos se siguen verificando.
 - **Alternativa descartada por ahora:** subir a 512 MB de RAM, que casi duplica el costo por hora.
+
+## ADR-024 · De una factura a mano a un borrador de cotización
+
+- **Decisión:** un modo explícito ("🧾 Crear desde factura o cotización manual") lee el documento y abre en el
+  editor un borrador NUEVO sin guardar. El mapeo es una función pura (`public/js/borrador.js`), la misma que usa
+  "Crear cotización con estos ítems" en la revisión del catálogo, probada con `make test-js`.
+- **Quién calcula:** el modelo solo copia; la aplicación calcula. `lecturas/reglas.py` (servidor): si falta el
+  total de la línea, unitario × cantidad, con nota; si no coincide, se conserva lo leído, confianza media y nota.
+- **Totales:** (a) total impreso = suma de ítems → automático; (b) distinto → manual con el valor impreso y aviso
+  de la diferencia; (c) con IVA o descuento, la fila principal se rotula SUBTOTAL (texto del PDF solo de esa
+  cotización) y DESCUENTO, IVA x% y TOTAL CON IVA van como totales alternativos, en el orden de la factura;
+  (d) los demás totales con etiqueta se agregan tal cual (máximo 6). Tolerancia: 1 peso.
+  **Reemplazado** en la 0.5.0: la regla (c) y la forma de los ítems están en el ADR-025.
+  **Consecuencia:** en (c), Guardadas y la columna "Total" del CSV muestran el subtotal; el total con IVA queda
+  como alternativo.
+- **Fecha:** el modelo la normaliza (día/mes/año) en `fecha_iso`; sin año claro se usa la de hoy, con aviso.
+- **Avisos:** plegable arriba y tarjetas resaltadas hasta editar el ítem; viven en memoria, no se guardan.
+- **Cambios sin guardar:** se confirman antes de abrir la cámara; el borrador anterior solo se reemplaza si la
+  lectura sale bien y nadie escribió mientras tanto (si escribió, se pregunta).
+- **Origen:** `cotizaciones.lectura_id` (se fija una vez) y `lecturas.cotizacion_id` (la primera cotización
+  guardada). Se validan por empresa: una lectura ajena responde 404 y no se guarda nada ni se gasta consecutivo.
+- **Compatibilidad:** los campos nuevos del esquema tienen valor por defecto (las lecturas viejas siguen
+  siendo válidas), pero al modelo se le exigen todos (`exigir_todos`).
+- **Catálogo:** leer en modo borrador no lo toca; aprende al guardar la cotización, como siempre.
+
+## ADR-025 · Cantidad entera × valor unitario, y el TOTAL es lo que paga el cliente
+
+- **Decisión:** un ítem es `detalle` (con las medidas), `cantidad` (entero de 1 a 100.000) y `valor_unitario`
+  (pesos o null). El subtotal es una propiedad calculada: no se guarda ni se acepta del cliente. Subtotal máximo
+  por ítem: 999.999.999.999 (con 100 ítems la suma cabe en BIGINT y en un entero exacto de JavaScript). Los m²
+  son informativos: se suman de las medidas del detalle (`public/js/medidas.js`) y no calculan nada.
+- **Migración 0006 (los totales no cambian):** `valor` era el total de la línea. Si el texto viejo de cantidad es
+  solo un entero n (1 a 100.000, sin ceros a la izquierda) y `valor` es divisible por n: cantidad n, unitario
+  valor/n (con `valor` null, cantidad n y unitario null). Si no: cantidad 1, unitario = valor y el texto viejo
+  completo al final del detalle (salvo vacío o "1"). Por eso el detalle admite 6000 (2000 + 3000 de antes). El
+  navegador convierte los borradores locales con la misma regla (`items.js`). La vuelta atrás conserva totales.
+- **Catálogo:** `ultimo_valor` y `precio_base` pasan a ser unitarios. La migración recalcula `ultimo_valor` solo si
+  hay un ítem de la misma empresa con el mismo texto y ese total de línea; `precio_base` lo fijó la persona y no
+  se toca. Los textos aprendidos antes con medidas no se reescriben (podrían fusionarse con otros o quedar
+  vacíos), pero la interfaz los pega sin medidas y se limpian al editarlos.
+- **El catálogo nunca guarda medidas:** `catalogo/limpieza.py` (función pura) quita dimensiones, áreas,
+  longitudes y conteos antes de aprender, de agregar a mano y de agregar desde una lectura, y conserva lo que
+  describe el producto ("ref 744", "½ x ½", "3+3", "4 mm"). Si no queda texto útil, no aprende. La misma regla
+  está en JavaScript para no borrar las medidas al elegir una sugerencia; las dos corren los mismos casos
+  (`tests/datos/medidas.json`). Es una heurística: un texto raro puede quedar con medidas o perder un número.
+- **Documento versionado:** `documento.esquema` = 3. `makePdf` dibuja los esquemas 1 y 2 con `clasica_v2.js` y
+  `profesional_v2.js`, congeladas: la paridad con el prototipo se prueba ahí, y una huella fija comprueba que los
+  documentos viejos salen como en la 0.4.0. Las versiones guardadas no se migran.
+- **Ítems de una lectura:** el total de la línea leído manda. Divisible por la cantidad entera → unitario =
+  total/cantidad; si no, o si la cantidad no es entera (78,68 m²) → cantidad 1, unitario = total, la cantidad leída
+  al detalle ("Cantidad: …") y aviso. Si unitario × cantidad no da el total leído: la misma regla, con aviso.
+- **Totales de una lectura (reemplaza la regla (c) del ADR-024):** con IVA o descuento, el TOTAL es el total final
+  impreso (total manual): es el que muestran Guardadas y la columna Total. SUBTOTAL, DESCUENTO e IVA son filas de
+  `cotizacion_totales` con `antes_del_total` = true, dibujadas antes de la fila TOTAL; los alternativos van después.
+  - Total no leído: subtotal − descuento + IVA, con aviso. Subtotal no leído: la suma de los ítems, con aviso.
+  - Si no cuadra, se conserva el total impreso y se avisa la diferencia.
+  - Valor del IVA no leído: no se inventa ni se agrega la fila. Si además falta el total, se deja el total
+    automático sin filas y se avisa lo leído.
+- **Totales fijos:** esas filas no se recalculan. El editor avisa si cambian cantidades, valores o ítems, y al
+  reabrir si SUBTOTAL ya no es la suma; "Volver al total automático" quita el total manual y esas filas.
+- `mostrar_total` = false exige al menos un total alternativo: SUBTOTAL, DESCUENTO e IVA no cuentan.
+- **Alternativas descartadas:** cantidad decimal (los m² ya van en el detalle), recalcular el IVA solo (no se sabe
+  si la base cambió igual) y redibujar versiones viejas con 4 columnas (dejarían de ser lo que se envió).

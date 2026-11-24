@@ -30,10 +30,10 @@ class ProductoCatalogo(Base):
     busqueda: Mapped[str] = mapped_column(Text)
     veces_usado: Mapped[int] = mapped_column(default=0)
     ultimo_uso: Mapped[datetime | None] = mapped_column()
-    ultimo_valor: Mapped[int | None] = mapped_column(BigInteger)  # se aprende al guardar cotizaciones
-    precio_base: Mapped[int | None] = mapped_column(
-        BigInteger
-    )  # lo fija la persona (a mano o desde una lectura)
+    # Los dos son valores UNITARIOS: el último se aprende al guardar cotizaciones; el precio base lo fija la
+    # persona (a mano o desde una lectura).
+    ultimo_valor: Mapped[int | None] = mapped_column(BigInteger)
+    precio_base: Mapped[int | None] = mapped_column(BigInteger)
     favorito: Mapped[bool] = mapped_column(default=False)
     oculto: Mapped[bool] = mapped_column(default=False)
     # Eliminado por la persona: no se muestra y el aprendizaje automático no lo revive.

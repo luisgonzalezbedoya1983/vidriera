@@ -38,8 +38,19 @@ export const wrap = (s, f, size, w) => {
 
 export const fFechaPdf = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${+d} ${MES[+m - 1]} ${y}`; };
 
-/** Un ítem cuenta si tiene detalle, cantidad o valor (igual que el prototipo). */
-export const itemConContenido = it => (it.detalle || '').trim() || (it.cantidad || '').trim() || it.valor !== null && it.valor !== undefined;
+export const tieneValor = v => v !== null && v !== undefined;
+
+/** Un ítem cuenta si tiene detalle o valor unitario (documentos de esquema 3 en adelante). */
+export const itemConContenido = it => !!(it.detalle || '').trim() || tieneValor(it.valor_unitario);
+
+/** Mayor tamaño (hasta `size`) en que `s` cabe en `w` puntos: los valores grandes se achican, no se montan. */
+export const cabe = (s, f, size, w) => {
+  const ancho = f.widthOfTextAtSize(s, size);
+  return ancho <= w ? size : size * w / ancho;
+};
+
+/** Esquemas 1 y 2: un ítem cuenta si tiene detalle, cantidad (texto) o valor (igual que el prototipo). */
+export const itemConContenidoV2 = it => (it.detalle || '').trim() || (it.cantidad || '').trim() || it.valor !== null && it.valor !== undefined;
 
 /** Inserta una imagen PNG o JPEG (detecta el tipo por sus primeros bytes). Sin bytes, devuelve null. */
 export async function incrustar(doc, bytes) {

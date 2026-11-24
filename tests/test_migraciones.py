@@ -174,7 +174,9 @@ def test_migracion_0003_con_datos(tmp_path: Path) -> None:
         web = entrar(app, "mauricio")
         lista = web.get("/api/cotizaciones").json()
         assert lista["total"] == 2  # la eliminada sigue eliminada
-        assert web.get("/api/cotizaciones/1").json()["totales_extra"] == [{"etiqueta": "TOTAL B", "valor": 5}]
+        assert web.get("/api/cotizaciones/1").json()["totales_extra"] == [
+            {"etiqueta": "TOTAL B", "valor": 5, "antes_del_total": False}
+        ]
         assert web.get("/api/cotizaciones/1/versiones").json()[0]["numero"] == 1
         nueva = web.post("/api/cotizaciones", json={"cliente": "Nueva", "items": []}).json()
         assert nueva["numero"] == 4
@@ -249,7 +251,194 @@ def test_sql_para_postgresql_se_genera_sin_errores(tmp_path: Path) -> None:
         in salida
     )
     assert "PRIMARY KEY (empresa_id, clave)" in salida
+    assert "regexp_replace(cantidad" in salida
+    assert "mod(valor, numero) = 0" in salida
+    assert "%%" not in salida.split("cantidad_n", 1)[1].split("antes_del_total", 1)[0]
     assert "setval(pg_get_serial_sequence('empresas', 'id')" in salida
+
+
+# ---------------------------------------------------------------------------- 0005 -> 0006 con datos
+# (detalle, cantidad, valor) -> (detalle, cantidad, valor_unitario)
+CASOS_0006: list[tuple[tuple[str, str, int | None], tuple[str, int, int | None]]] = [
+    (("Ventana", "3", 900), ("Ventana", 3, 300)),
+    (("Ventana", " 2 ", 900), ("Ventana", 2, 450)),
+    (("Ventana", "7", 900), ("Ventana\n7", 1, 900)),  # no es exacta: el 7 no se pierde
+    (("Ventana", "1", 900), ("Ventana", 1, 900)),
+    (("Ventana", "", 900), ("Ventana", 1, 900)),
+    (("Ventana", "  ", 900), ("Ventana", 1, 900)),
+    (("Ventana", "4", None), ("Ventana", 4, None)),
+    (("Ventana", "1.20x1.50=1\n2.00x1.00=2", None), ("Ventana\n1.20x1.50=1\n2.00x1.00=2", 1, None)),
+    (("Ventana", "6.85x3.40=1\n6.00x.80=1", 23_443_000), ("Ventana\n6.85x3.40=1\n6.00x.80=1", 1, 23_443_000)),
+    (("", "18 unidades", 5), ("18 unidades", 1, 5)),
+    (("Ventana", "2 und", 900), ("Ventana\n2 und", 1, 900)),
+    (("Ventana", "0", 900), ("Ventana\n0", 1, 900)),
+    (("Ventana", "-2", 900), ("Ventana\n-2", 1, 900)),
+    (("Ventana", "02", 900), ("Ventana\n02", 1, 900)),
+    (("Ventana", "2.0", 900), ("Ventana\n2.0", 1, 900)),
+    (("Ventana", "100001", 200_002), ("Ventana\n100001", 1, 200_002)),
+    (("Ventana", "100000", 200_000), ("Ventana", 100_000, 2)),
+    (("Ventana", "3", 0), ("Ventana", 3, 0)),
+    (("x" * 4000, "y" * 1000, 900), ("x" * 4000 + "\n" + "y" * 1000, 1, 900)),
+]
+
+
+def _base_en_0005(ruta: Path) -> Engine:
+    engine = crear_engine(f"sqlite:///{ruta}")
+    aplicar_migraciones(engine, "0005")
+    ahora = "2026-11-20 12:00:00.000000"
+    with engine.begin() as c:
+        for n in (1, 2, 3):
+            c.execute(
+                text(
+                    "INSERT INTO cotizaciones (id, empresa_id, numero, cliente, empresa, cedula, proyecto, ciudad,"
+                    " fecha, intro, condiciones, total_manual, mostrar_total, plantilla_pdf, dias_validez,"
+                    " textos_personalizados, envios, version, busqueda, eliminada_en, creada, actualizada) VALUES"
+                    " (:id, 1, :id, 'C', '', '', 'P', 'Pereira', '2026-11-14', 'i', 'c', :manual, 1, NULL, NULL,"
+                    " '{}', 1, 1, 'c', NULL, :t, :t)"
+                ),
+                {"id": n, "manual": 777 if n == 3 else None, "t": ahora},
+            )
+        for orden, ((detalle, cantidad, valor), _) in enumerate(CASOS_0006):
+            c.execute(
+                text(
+                    "INSERT INTO cotizacion_items (empresa_id, cotizacion_id, orden, detalle, cantidad, valor)"
+                    " VALUES (1, :cot, :o, :d, :c, :v)"
+                ),
+                {"cot": 1 + orden % 3, "o": orden, "d": detalle, "c": cantidad, "v": valor},
+            )
+        c.execute(
+            text(
+                "INSERT INTO cotizacion_totales (empresa_id, cotizacion_id, orden, etiqueta, valor)"
+                " VALUES (1, 1, 0, 'TOTAL B', 5)"
+            )
+        )
+        c.execute(
+            text(
+                "INSERT INTO cotizacion_versiones (empresa_id, cotizacion_id, numero, plantilla, total, snapshot,"
+                " creada_en) VALUES (1, 1, 1, 'clasica', 100, :snap, :t)"
+            ),
+            {
+                "snap": json.dumps(
+                    {"documento": {"esquema": 2, "items": [{"detalle": "a", "cantidad": "2", "valor": 4}]}}
+                ),
+                "t": ahora,
+            },
+        )
+    return engine
+
+
+def _totales(engine: Engine, columna: str) -> dict[int, tuple[int, int | None]]:
+    """Suma de los ítems y total manual por cotización, directo de la base."""
+    with engine.connect() as c:
+        return {
+            int(f[0]): (int(f[1]), f[2])
+            for f in c.execute(
+                text(
+                    f"SELECT i.cotizacion_id, SUM(COALESCE({columna}, 0)), q.total_manual FROM cotizacion_items i"  # noqa: S608
+                    " JOIN cotizaciones q ON q.id = i.cotizacion_id GROUP BY i.cotizacion_id, q.total_manual"
+                )
+            )
+        }
+
+
+def _catalogo_0006(engine: Engine, ids: list[tuple[str, int | None, int | None]]) -> None:
+    from app.shared.texto import huella, normalizar
+
+    with engine.begin() as c:
+        for texto, ultimo, base in ids:
+            c.execute(
+                text(
+                    "INSERT INTO catalogo_productos (empresa_id, texto, clave, busqueda, ultimo_valor, precio_base,"
+                    " favorito, oculto, ignorado, origen, veces_usado, creado, actualizado) VALUES (1, :x, :k, :b, :u, :p,"
+                    " 0, 0, 0, 'cotizacion', 1, :t, :t)"
+                ),
+                {
+                    "x": texto,
+                    "k": huella(normalizar(texto)),
+                    "b": normalizar(texto),
+                    "u": ultimo,
+                    "p": base,
+                    "t": "2026-11-20 12:00:00.000000",
+                },
+            )
+
+
+def test_migracion_0006_con_datos(tmp_path: Path) -> None:
+    engine = _base_en_0005(tmp_path / "prod.db")
+    antes = _totales(engine, "i.valor")
+    _catalogo_0006(
+        engine,
+        [("Marquesina especial", 900, 333), ("Puerta tres", 900, 333), ("Otro sin ítem", 50, None)],
+    )
+    with engine.begin() as c:  # dos productos con ítems: uno exacto (n=3) y otro con medidas
+        for cot, detalle, cantidad in ((2, "Puerta  TRES", "3"), (2, "Marquesina especial", "1x1=1")):
+            c.execute(
+                text(
+                    "INSERT INTO cotizacion_items (empresa_id, cotizacion_id, orden, detalle, cantidad, valor)"
+                    " VALUES (1, :cot, 90, :d, :c, 900)"
+                ),
+                {"cot": cot, "d": detalle, "c": cantidad},
+            )
+    antes = _totales(engine, "i.valor")
+    with engine.connect() as c:
+        version = c.execute(text("SELECT * FROM cotizacion_versiones")).all()
+    aplicar_migraciones(engine)
+
+    assert _totales(engine, "i.cantidad * i.valor_unitario") == antes
+    with engine.connect() as c:
+        filas = c.execute(
+            text(
+                "SELECT detalle, cantidad, valor_unitario FROM cotizacion_items WHERE orden < 90 ORDER BY orden"
+            )
+        ).all()
+        assert [tuple(f) for f in filas] == [nuevo for _, nuevo in CASOS_0006]
+        assert c.execute(text("SELECT * FROM cotizacion_versiones")).all() == version  # intactas
+        assert c.execute(text("SELECT antes_del_total FROM cotizacion_totales")).scalar_one() == 0
+        catalogo = {
+            str(f[0]): (f[1], f[2])
+            for f in c.execute(text("SELECT texto, ultimo_valor, precio_base FROM catalogo_productos"))
+        }
+        assert catalogo["Puerta tres"] == (300, 333)  # deducido: 900 entre 3; el precio base no se toca
+        assert catalogo["Marquesina especial"] == (900, 333)
+        assert catalogo["Otro sin ítem"] == (50, None)
+
+    # la app abre lo migrado y lo vuelve a guardar sin cambiar el total (incluido el detalle más largo)
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from tests.conftest import crear_settings, crear_usuario, entrar
+
+    app = create_app(crear_settings(tmp_path, database_url=f"sqlite:///{tmp_path / 'prod.db'}"))
+    with TestClient(app):
+        crear_usuario(app, "mauricio")
+        web = entrar(app, "mauricio")
+        for n in (1, 2, 3):
+            c1 = web.get(f"/api/cotizaciones/{n}").json()
+            suma, manual = antes[n]
+            assert c1["total"] == (manual if manual is not None else suma)
+            cambios = {
+                k: c1[k] for k in ("cliente", "proyecto", "fecha", "total_manual", "totales_extra", "version")
+            }
+            cambios["items"] = [
+                {k: i[k] for k in ("detalle", "cantidad", "valor_unitario")} for i in c1["items"]
+            ]
+            r = web.put(f"/api/cotizaciones/{n}", json=cambios)
+            assert r.status_code == 200, r.text
+            assert r.json()["total"] == c1["total"]
+
+    # vuelta atrás: los totales tampoco cambian y la base queda utilizable
+    bajar_migraciones(engine, "0005")
+    assert _totales(engine, "i.valor") == antes
+    with engine.connect() as c:
+        assert (
+            c.execute(
+                text("SELECT cantidad FROM cotizacion_items WHERE cotizacion_id = 1 AND orden = 0")
+            ).scalar_one()
+            == "3"
+        )
+    aplicar_migraciones(engine)
+    assert _totales(engine, "i.cantidad * i.valor_unitario") == antes
+    engine.dispose()
 
 
 # ---------------------------------------------------------------------------- regla de arquitectura

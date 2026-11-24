@@ -23,7 +23,13 @@ from app.shared.texto import escapar_like, normalizar, quitar_tildes, terminos_b
 
 @dataclass
 class V:
-    valor: int | None
+    subtotal: int | None
+
+
+@dataclass
+class F:
+    valor: int
+    antes_del_total: bool = False
 
 
 @pytest.mark.parametrize(
@@ -71,8 +77,9 @@ def test_totales() -> None:
     assert suma_items(items) == 150
     assert total_principal(None, items) == 150
     assert total_principal(0, items) == 0
-    assert total_mostrado(150, True, [V(7)]) == 150
-    assert total_mostrado(150, False, [V(7), V(8)]) == 7
+    assert total_mostrado(150, True, [F(7)]) == 150
+    assert total_mostrado(150, False, [F(3, True), F(7), F(8)]) == 7
+    assert total_mostrado(150, False, [F(3, True)]) == 150
     assert total_mostrado(150, False, []) == 150
 
 

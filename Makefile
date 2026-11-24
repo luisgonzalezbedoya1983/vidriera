@@ -7,7 +7,7 @@ JSC         := /System/Library/Frameworks/JavaScriptCore.framework/Versions/Curr
 PORT        ?= 8000
 
 .DEFAULT_GOAL := help
-.PHONY: help install lock dev test cov lint format typecheck check migrate revision hooks iconos pdf \
+.PHONY: help install lock dev test test-js cov lint format typecheck check migrate revision hooks iconos pdf borrador \
 	cli listar crear-empresa crear-usuario restablecer-password
 
 help: ## Muestra esta ayuda
@@ -32,6 +32,9 @@ dev: .env ## Servidor local con recarga (usa ./data, ver .env)
 
 test: ## Pruebas
 	$(PY) -m pytest
+
+test-js: ## Pruebas de JavaScript (mapeo lectura -> borrador); también corren dentro de make test
+	@for f in tests/js/*.test.mjs; do echo "== $$f"; $(JSC) -m $$f || exit 1; done
 
 cov: ## Pruebas con cobertura
 	$(PY) -m pytest --cov --cov-report=term-missing
@@ -66,6 +69,10 @@ iconos: ## Regenera los íconos de la PWA desde public/img/logo.png (Pillow)
 pdf: ## PDF sin navegador (macOS): make pdf doc=documento.json out=salida.pdf [logo=... firma=...]
 	@test -n "$(doc)" -a -n "$(out)" || (echo 'Use: make pdf doc=documento.json out=salida.pdf' && exit 1)
 	$(JSC) -m scripts/pdf/generar.mjs -- "$(doc)" "$(out)" $(if $(logo),"$(logo)") $(if $(firma),"$(firma)")
+
+borrador: ## Muestra el borrador que saldría de una lectura: make borrador json=lectura.json
+	@test -n "$(json)" || (echo 'Use: make borrador json=lectura.json' && exit 1)
+	@$(JSC) -m scripts/lectura_a_borrador.mjs -- "$(json)"
 
 # ---------------------------------------------------------------- operación (CLI) en local
 cli: .env ## CLI de operación: make cli args="listar"

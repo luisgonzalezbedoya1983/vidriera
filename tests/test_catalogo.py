@@ -2,17 +2,20 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
+from app.modules.catalogo.models import ProductoCatalogo
 from tests.conftest import cotizacion_cafelia
 
 DETALLE = "Ventana corrediza en aluminio ref 744 color blanco, vidrio transparente 4 mm"
 
 
 def items(
-    *detalles: str, valor: int | None = 1_000_000, cantidad: str = "1.20x1.50=1"
+    *detalles: str, valor: int | None = 1_000_000, medidas: str = "\n1.20x1.50=1"
 ) -> list[dict[str, Any]]:
-    return [{"detalle": d, "cantidad": cantidad, "valor": valor} for d in detalles]
+    return [{"detalle": d + medidas, "cantidad": 2, "valor_unitario": valor} for d in detalles]
 
 
 def buscar(c: TestClient, q: str, **params: Any) -> list[dict[str, Any]]:
@@ -130,3 +133,59 @@ def test_crear_editar_y_choques(cliente: TestClient) -> None:
     choque = cliente.put(f"/api/catalogo/{otro['id']}", json={"texto": "espejo biselado 5 MM"})
     assert choque.status_code == 409
     assert cliente.post("/api/catalogo", json={"texto": "  a "}).status_code == 422
+
+
+def test_nunca_guarda_medidas_por_ningun_camino(cliente: TestClient) -> None:
+    # al guardar una cotización: las dos ventanas con medidas distintas son el mismo producto
+    detalles = [
+        "Ventana en escuadra de 267x 48.6 alto 139 xen aluminio ref 999 blanco 4 cuerpos , vidrio 4 mm",
+        "Ventana en escuadra 359x 74.5 x 139 alto en aluminio ref 999 blanco 4 cuerpos, vidrio 4 mm\n18 unidades",
+    ]
+    cliente.post("/api/cotizaciones", json=cotizacion_cafelia(items=items(*detalles, valor=700)))
+    p = buscar(cliente, "ref 999")
+    assert [x["texto"] for x in p] == [
+        "Ventana en escuadra en aluminio ref 999 blanco 4 cuerpos, vidrio 4 mm"
+    ]
+    assert p[0]["ultimo_valor"] == 700  # unitario, no el subtotal
+    # solo medidas: no aprende nada
+    antes = cliente.get("/api/catalogo", params={"limit": 200}).json()["total"]
+    cliente.post("/api/cotizaciones", json=cotizacion_cafelia(items=items("2.90x3.40=1", "78.68 m²")))
+    assert cliente.get("/api/catalogo", params={"limit": 200}).json()["total"] == antes
+    # a mano (crear y editar)
+    r = cliente.post("/api/catalogo", json={"texto": "Espejo flotado 4 mm 0.80x1.60\n2 und"}).json()
+    assert r["texto"] == "Espejo flotado 4 mm"
+    e = cliente.put(f"/api/catalogo/{r['id']}", json={"texto": "Espejo bronce 4 mm de 1.00x2.00"}).json()
+    assert e["texto"] == "Espejo bronce 4 mm"
+    for metodo, ruta in (("POST", "/api/catalogo"), ("PUT", f"/api/catalogo/{r['id']}")):
+        solo = cliente.request(metodo, ruta, json={"texto": "1.20x1.50=3"})
+        assert solo.status_code == 422
+        assert "no guarda medidas" in solo.json()["error"]["mensaje"]
+
+
+def test_descripciones_de_los_ejemplos_coinciden_con_la_semilla(cliente: TestClient) -> None:
+    """CAFELIA y la cotización hecha a mano, con sus medidas en el detalle, no crean productos nuevos."""
+    detalles = [
+        "Puerta ventana ref 7038 cuadrado monumental color negro con chapa, manija, rodamientos en acero, "
+        "empaques y sellos\n3.40x3.00=1\n10.00 x 3.00 total\n2\n40.20m²",
+        "Ventanería en aluminio ref 8025 color negro vidrio laminado 3+3 incoloro con mosquitero\n18 unidades",
+        "Ventana en escuadra de 267x 48.6 alto 139 xen aluminio  ref 744 color blanco  4 cuerpos , vidrio "
+        "transparente 4 mm",
+        "Puertas mesón en marco aluminio y acrílico 220x 73",
+    ]
+    cliente.post("/api/cotizaciones", json=cotizacion_cafelia(items=items(*detalles, medidas="")))
+    r = cliente.get("/api/catalogo", params={"limit": 200}).json()
+    assert r["total"] == 6
+    assert sum(p["veces_usado"] for p in r["items"]) == 4
+
+
+def test_favorito_en_un_texto_viejo_con_medidas(app: FastAPI, cliente: TestClient) -> None:
+    """Los productos aprendidos antes de la 0.5.0 pueden tener medidas: marcarlos no falla ni los cambia."""
+    with app.state.bd.sesion(escritura=True) as db:
+        p = db.scalars(select(ProductoCatalogo)).first()
+        assert p is not None
+        p.texto, p.clave = "4.40x3.00=1", "0" * 64
+        pid = p.id
+        db.commit()
+    r = cliente.put(f"/api/catalogo/{pid}", json={"texto": "4.40x3.00=1", "favorito": True, "oculto": True})
+    assert r.status_code == 200, r.text
+    assert (r.json()["texto"], r.json()["favorito"], r.json()["oculto"]) == ("4.40x3.00=1", True, True)

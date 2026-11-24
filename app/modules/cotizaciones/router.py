@@ -18,6 +18,7 @@ from app.modules.cotizaciones.schemas import (
 )
 from app.modules.cotizaciones.service import CotizacionesServicio
 from app.modules.empresas.service import ArchivosServicio
+from app.modules.lecturas.vinculos import VinculoLecturas
 from app.shared.paginacion import Pagina
 
 router = APIRouter(prefix="/cotizaciones", tags=["cotizaciones"])
@@ -30,6 +31,7 @@ def servicio(db: DbSesion, ctx: Contexto, settings: Config) -> CotizacionesServi
         CatalogoServicio(db, ctx.empresa_id),
         ConfiguracionServicio(db, ctx.empresa_id),
         ArchivosServicio(db, ctx.empresa_id, settings.max_archivo_bytes),
+        VinculoLecturas(db, ctx.empresa_id),
     )
 
 

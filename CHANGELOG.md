@@ -7,6 +7,59 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.5.0] - 2026-11-24
+
+### Corregido
+
+- Al leer un documento cuyos totales llevan etiqueta (TOTAL VIDRIO TRANSPARENTE, TOTAL CON VIDRIO ESPEJO) se
+  conservan todas las etiquetas y se oculta la fila TOTAL, con aviso.
+
+### Cambiado
+
+- **Ítems con cantidad entera y valor unitario.** Las medidas van dentro del detalle y no entran en ningún
+  cálculo; el subtotal (cantidad × valor unitario) lo calcula siempre el servidor. La API ya no recibe `valor` ni
+  cantidad en texto, y rechaza decimales, textos, booleanos, 0 y negativos.
+- **PDF con 4 columnas** (Detalle | Cantidad | Valor unitario | Total) en las dos plantillas, con el encabezado
+  "Valor unitario" configurable. Los valores grandes se achican para caber en su columna.
+- **Las versiones enviadas antes se descargan idénticas** (3 columnas): el documento lleva su esquema (3) y el
+  dibujo anterior quedó congelado en `clasica_v2.js` y `profesional_v2.js`.
+- **IVA y descuento de una factura leída** (reemplaza la regla del ADR-024): el TOTAL es el total final que paga
+  el cliente y SUBTOTAL, DESCUENTO e IVA son filas antes del TOTAL. Un IVA cuyo valor no se leyó no se inventa.
+- **Catálogo:** nunca guarda medidas (al aprender, a mano o desde una lectura); `ultimo_valor` y `precio_base`
+  son valores unitarios. Elegir una sugerencia conserva las medidas ya escritas.
+- Borrador de factura: detalle con las medidas, cantidad entera y valor unitario; si no cuadra se conserva el
+  total leído de la línea, la cantidad leída va al detalle y se avisa.
+- Respaldo JSON formato 2. El CSV muestra cantidad × unitario = subtotal y separa las filas antes del TOTAL.
+- El detalle admite hasta 6000 caracteres.
+
+### Agregado
+
+- Editor: cantidad, valor unitario y subtotal en vivo; "Sumar m²" lee las medidas del detalle. Aviso cuando los
+  totales fijos ya no corresponden a los ítems, con "Volver al total automático".
+- `cotizacion_totales.antes_del_total` y `GET /api/export_items.csv` (una fila por ítem).
+- Migración 0006 con datos (los totales no cambian y no se pierde texto) y conversión de los borradores guardados
+  en el navegador. ADR-025.
+
+### Corregido
+
+- La barra inferior cortaba los totales grandes a 360 px.
+
+## [0.4.0] - 2026-11-24
+
+### Agregado
+
+- **Crear una cotización desde una factura o cotización manual:** se lee la foto o el PDF y se abre un borrador
+  lleno en el editor, con avisos e ítems dudosos resaltados. No se guarda solo.
+- La lectura reconoce tipo y número de documento, cédula/NIT, ciudad, obra, fecha normalizada, condiciones,
+  valor unitario, cantidad numérica, subtotal, IVA, descuento y total. Prompt para letra de mano y talonarios.
+- Rastro de origen: `cotizaciones.lectura_id` y `lecturas.cotizacion_id` (migración 0005).
+- Pruebas de JavaScript del mapeo (`make test-js`), `make borrador` y ADR-024.
+
+### Cambiado
+
+- Las condiciones leídas van en `condiciones` y ya no en `advertencias`.
+- "Crear cotización con estos ítems" usa el mismo mapeo completo.
+
 ## [0.3.0] - 2026-11-23
 
 ### Agregado
@@ -115,7 +168,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
   `datos`, apagado automático, health check).
 - Pruebas (pytest), ruff, mypy estricto, pre-commit, Makefile y archivos de bloqueo de dependencias.
 
-[Sin publicar]: https://example.invalid/compare/v0.3.0...HEAD
+[Sin publicar]: https://example.invalid/compare/v0.4.0...HEAD
+[0.4.0]: https://example.invalid/compare/v0.3.0...v0.4.0
 [0.3.0]: https://example.invalid/compare/v0.2.0...v0.3.0
 [0.2.0]: https://example.invalid/compare/v0.1.1...v0.2.0
 [0.1.1]: https://example.invalid/compare/v0.1.0...v0.1.1

@@ -17,6 +17,7 @@ from app.modules.empresas.service import EmpresasServicio
 from app.modules.lecturas.archivos import validar_archivo
 from app.modules.lecturas.extractores import ErrorLectura, ExtractorCotizaciones, UsoApi
 from app.modules.lecturas.models import ESTADO_ERROR, ESTADO_LISTA, ESTADO_PROCESANDO, Lectura
+from app.modules.lecturas.reglas import completar
 from app.modules.lecturas.repository import LecturasRepositorio
 from app.modules.lecturas.schemas import (
     AgregarAlCatalogo,
@@ -141,6 +142,7 @@ class LecturasServicio:
             modelo=lectura.modelo,
             tokens_entrada=lectura.tokens_entrada,
             tokens_salida=lectura.tokens_salida,
+            cotizacion_id=lectura.cotizacion_id,
             creada_en=lectura.creada_en,
             terminada_en=lectura.terminada_en,
         )
@@ -182,7 +184,8 @@ def procesar_lectura(
     uso: UsoApi | None = None
     try:
         extraccion = extractor.extraer(archivo, mime)
-        resultado, uso = extraccion.datos.model_dump(mode="json"), extraccion.uso
+        # Reglas de la aplicación (unitario × cantidad) sobre lo que leyó el modelo.
+        resultado, uso = completar(extraccion.datos).model_dump(mode="json"), extraccion.uso
     except ErrorLectura as exc:
         error, uso = exc, exc.uso
     except Exception:  # pragma: no cover - defensa: que la lectura no quede "procesando" para siempre

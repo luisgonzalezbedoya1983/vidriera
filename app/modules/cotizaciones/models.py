@@ -17,6 +17,7 @@ from typing import Any
 from sqlalchemy import BigInteger, ForeignKey, Index, String, Text, UniqueConstraint, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.modules.cotizaciones.calculos import subtotal
 from app.shared.modelos import Base, ConMarcasDeTiempo
 
 EMPRESA_FK = "empresas.id"
@@ -42,6 +43,8 @@ class Cotizacion(ConMarcasDeTiempo, Base):
     dias_validez: Mapped[int | None] = mapped_column()
     # Solo las diferencias con los textos de la configuración (ver configuracion/schemas.py).
     textos: Mapped[dict[str, Any]] = mapped_column("textos_personalizados", default=dict)
+    # Factura o cotización leída (foto/PDF) de la que salió, si aplica.
+    lectura_id: Mapped[int | None] = mapped_column(ForeignKey("lecturas.id", ondelete="SET NULL"))
     envios: Mapped[int] = mapped_column(default=0)
     version: Mapped[int] = mapped_column(default=1)
     busqueda: Mapped[str] = mapped_column(Text, default="")
@@ -70,8 +73,12 @@ class CotizacionItem(Base):
     cotizacion_id: Mapped[int] = mapped_column(ForeignKey("cotizaciones.id", ondelete="CASCADE"), index=True)
     orden: Mapped[int] = mapped_column()
     detalle: Mapped[str] = mapped_column(Text, default="")
-    cantidad: Mapped[str] = mapped_column(Text, default="")
-    valor: Mapped[int | None] = mapped_column(BigInteger)
+    cantidad: Mapped[int] = mapped_column(default=1)
+    valor_unitario: Mapped[int | None] = mapped_column(BigInteger)
+
+    @property
+    def subtotal(self) -> int | None:
+        return subtotal(self.cantidad, self.valor_unitario)
 
 
 class CotizacionTotal(Base):
@@ -85,6 +92,8 @@ class CotizacionTotal(Base):
     orden: Mapped[int] = mapped_column()
     etiqueta: Mapped[str] = mapped_column(String(120))
     valor: Mapped[int] = mapped_column(BigInteger)
+    # SUBTOTAL, DESCUENTO e IVA de una factura se dibujan antes de la fila TOTAL; los alternativos, después.
+    antes_del_total: Mapped[bool] = mapped_column(default=False)
 
 
 class CotizacionVersion(Base):
