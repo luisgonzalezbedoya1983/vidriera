@@ -56,7 +56,7 @@ def escenario(app: FastAPI, cliente: TestClient, otra_empresa: TestClient) -> di
     a = cliente
     cot = a.post(
         "/api/cotizaciones",
-        json=cotizacion_cafelia(items=[{"detalle": DETALLE_A, "cantidad": "1", "valor": 5}]),
+        json=cotizacion_cafelia(items=[{"detalle": DETALLE_A, "cantidad": 1, "valor_unitario": 5}]),
     ).json()
     version = a.post(f"/api/cotizaciones/{cot['id']}/versiones").json()
     producto = a.get("/api/catalogo", params={"q": "secreta"}).json()["items"][0]
@@ -66,7 +66,7 @@ def escenario(app: FastAPI, cliente: TestClient, otra_empresa: TestClient) -> di
     cot = a.get(f"/api/cotizaciones/{cot['id']}").json()
     otra_empresa.post(
         "/api/cotizaciones",
-        json=cotizacion_cafelia(items=[{"detalle": DETALLE_B, "cantidad": "1", "valor": 7}]),
+        json=cotizacion_cafelia(items=[{"detalle": DETALLE_B, "cantidad": 1, "valor_unitario": 7}]),
     )
     return {
         "ids": {
@@ -152,6 +152,9 @@ def test_exportacion_no_mezcla_empresas(escenario: dict[str, Any]) -> None:
         assert len(datos["cotizaciones"]) == 1
         assert propio in texto_json
         assert ajeno not in texto_json
+        por_item = cliente.get("/api/export_items.csv").text
+        assert propio in por_item
+        assert ajeno not in por_item
         csv_texto = cliente.get("/api/export.csv").content.decode("utf-8-sig")
         filas = list(csv.reader(io.StringIO(csv_texto), delimiter=";"))
         assert len(filas) == 2

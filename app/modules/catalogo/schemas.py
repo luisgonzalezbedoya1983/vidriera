@@ -6,7 +6,7 @@ from pydantic import Field, field_validator
 
 from app.shared.esquemas import EsquemaEntrada, EsquemaSalida, Pesos
 
-MAX_TEXTO = 2000
+MAX_TEXTO = 6000  # entra el detalle completo; se guarda sin medidas
 
 
 class ProductoEntrada(EsquemaEntrada):
@@ -41,7 +41,7 @@ class ProductoSalida(EsquemaSalida):
 
 
 class UsoProducto(EsquemaEntrada):
-    """Lo que el catálogo aprende de un ítem: solo el detalle y el valor (nunca las medidas)."""
+    """Lo que el catálogo aprende de un ítem: solo el detalle (sin medidas) y el valor UNITARIO."""
 
     texto: str
     valor: int | None = None

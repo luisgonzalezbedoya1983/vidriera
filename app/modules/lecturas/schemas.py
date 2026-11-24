@@ -224,7 +224,7 @@ class LecturaCreada(EsquemaSalida):
 
 
 class ItemParaCatalogo(EsquemaEntrada):
-    detalle: str = Field(min_length=3, max_length=2000)
+    detalle: str = Field(min_length=3, max_length=6000)
     precio_base: Pesos | None = None
     actualizar_precio: bool = False  # si ya existe: cambiar su precio base (lo confirma la persona)
     reactivar: bool = False  # si fue eliminado del catálogo: volver a agregarlo (lo confirma la persona)
@@ -236,5 +236,5 @@ class AgregarAlCatalogo(EsquemaEntrada):
 
 class ResultadoCatalogo(EsquemaSalida):
     detalle: str
-    resultado: Literal["creado", "precio_actualizado", "reactivado", "ya_existe", "ignorado"]
+    resultado: Literal["creado", "precio_actualizado", "reactivado", "ya_existe", "ignorado", "sin_texto"]
     producto_id: int | None

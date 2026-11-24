@@ -7,7 +7,8 @@ from typing import Literal
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errores import Conflicto, NoEncontrado
+from app.core.errores import Conflicto, DatosInvalidos, NoEncontrado
+from app.modules.catalogo.limpieza import sin_medidas
 from app.modules.catalogo.models import ORIGEN_COTIZACION, ORIGEN_LECTURA, ORIGEN_MANUAL, ProductoCatalogo
 from app.modules.catalogo.repository import CatalogoRepositorio
 from app.modules.catalogo.schemas import ProductoEntrada, ProductoSalida, UsoProducto
@@ -18,12 +19,13 @@ from app.shared.texto import huella, normalizar, terminos_busqueda
 
 MIN_CARACTERES = 3
 MAX_TEXTO_APRENDIDO = 2000
+MSG_SIN_TEXTO = "Escriba la descripción del producto: el catálogo no guarda medidas."
 
 
 def clave_de(texto: str) -> str | None:
-    """Clave de deduplicación de un detalle, o None si es muy corto para aprenderlo."""
-    normalizado = normalizar(texto)
-    if len(normalizado) < MIN_CARACTERES:
+    """Clave de deduplicación de un detalle SIN sus medidas, o None si no queda texto útil para aprender."""
+    normalizado = normalizar(sin_medidas(texto))
+    if len(normalizado) < MIN_CARACTERES or not any(c.isalpha() for c in normalizado):
         return None
     return huella(normalizado)
 
@@ -46,14 +48,16 @@ class CatalogoServicio:
         """
         por_clave: dict[str, UsoProducto] = {}
         for uso in usos:
-            clave = clave_de(uso.texto)
-            if clave and len(uso.texto.strip()) <= MAX_TEXTO_APRENDIDO:
-                por_clave[clave] = uso  # si se repite en la misma cotización, queda el último valor
+            texto = sin_medidas(uso.texto)
+            clave = clave_de(texto)
+            if clave and len(texto) <= MAX_TEXTO_APRENDIDO:
+                # si se repite en la misma cotización, queda el último valor
+                por_clave[clave] = UsoProducto(texto=texto, valor=uso.valor)
         existentes = self.repo.por_claves(por_clave)
         for clave, uso in por_clave.items():
             producto = existentes.get(clave)
             if producto is None:
-                self._crear(uso.texto.strip(), clave, uso.valor, cuando, origen=ORIGEN_COTIZACION, veces=1)
+                self._crear(uso.texto, clave, uso.valor, cuando, origen=ORIGEN_COTIZACION, veces=1)
                 continue
             if producto.ignorado:
                 continue
@@ -111,20 +115,21 @@ class CatalogoServicio:
     def crear(self, datos: ProductoEntrada) -> tuple[ProductoSalida, bool]:
         """Agrega a mano; si ya existía eliminado, lo reactiva. Devuelve (producto, creado)."""
         ahora = ahora_utc()
-        clave = clave_de(datos.texto)
+        texto = sin_medidas(datos.texto)  # a mano tampoco se guardan medidas
+        clave = clave_de(texto)
         if clave is None:
-            raise Conflicto("El texto es demasiado corto.")
+            raise DatosInvalidos(MSG_SIN_TEXTO)
         existente = self.repo.por_clave(clave)
         if existente is not None and not existente.ignorado:
             raise Conflicto("Ese producto ya está en el catálogo.")
         if existente is not None:
             producto = existente
             producto.ignorado = False
-            producto.texto = datos.texto
+            producto.texto = texto
             producto.actualizado = ahora
             creado = False
         else:
-            producto = self._crear(datos.texto, clave, None, ahora, origen=ORIGEN_MANUAL, veces=0)
+            producto = self._crear(texto, clave, None, ahora, origen=ORIGEN_MANUAL, veces=0)
             creado = True
         producto.favorito = datos.favorito
         producto.oculto = datos.oculto
@@ -137,9 +142,10 @@ class CatalogoServicio:
 
     def actualizar(self, producto_id: int, datos: ProductoEntrada) -> ProductoSalida:
         producto = self._visible(producto_id)
-        clave = clave_de(datos.texto)
+        texto = sin_medidas(datos.texto)  # a mano tampoco se guardan medidas
+        clave = clave_de(texto)
         if clave is None:
-            raise Conflicto("El texto es demasiado corto.")
+            raise DatosInvalidos(MSG_SIN_TEXTO)
         if clave != producto.clave:
             otro = self.repo.por_clave(clave)
             if otro is not None:
@@ -148,8 +154,8 @@ class CatalogoServicio:
                     + (" (fue eliminado; agréguelo de nuevo para recuperarlo)." if otro.ignorado else ".")
                 )
             producto.clave = clave
-        producto.texto = datos.texto
-        producto.busqueda = normalizar(datos.texto)
+        producto.texto = texto
+        producto.busqueda = normalizar(texto)
         producto.favorito = datos.favorito
         producto.oculto = datos.oculto
         producto.ultimo_valor = datos.ultimo_valor
@@ -181,9 +187,12 @@ class CatalogoServicio:
         ahora = ahora_utc()
         resultados: list[ResultadoCatalogo] = []
         for item in items:
-            texto = item.detalle.strip()
+            texto = sin_medidas(item.detalle)
             clave = clave_de(texto)
             if clave is None:
+                resultados.append(
+                    ResultadoCatalogo(detalle=item.detalle, resultado="sin_texto", producto_id=None)
+                )
                 continue
             existente = self.repo.por_clave(clave)
             if existente is None:

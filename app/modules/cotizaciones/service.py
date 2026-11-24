@@ -120,20 +120,32 @@ class CotizacionesServicio:
             cot.lectura_id = datos.lectura_id
         cot.items = [
             CotizacionItem(
-                empresa_id=self.empresa_id, orden=i, detalle=it.detalle, cantidad=it.cantidad, valor=it.valor
+                empresa_id=self.empresa_id,
+                orden=i,
+                detalle=it.detalle,
+                cantidad=it.cantidad,
+                valor_unitario=it.valor_unitario,
             )
             for i, it in enumerate(datos.items)
         ]
         cot.totales_extra = [
-            CotizacionTotal(empresa_id=self.empresa_id, orden=i, etiqueta=t.etiqueta, valor=t.valor)
+            CotizacionTotal(
+                empresa_id=self.empresa_id,
+                orden=i,
+                etiqueta=t.etiqueta,
+                valor=t.valor,
+                antes_del_total=t.antes_del_total,
+            )
             for i, t in enumerate(datos.totales_extra)
         ]
         cot.actualizada = ahora
         cot.busqueda = texto_busqueda(cot)
 
     def _aprender(self, datos: CotizacionEntrada, claves_previas: set[str], ahora: datetime) -> None:
-        # Solo el detalle y el valor: las medidas (columna Cantidad) nunca van al catálogo.
-        usos = [UsoProducto(texto=i.detalle, valor=i.valor) for i in datos.items if i.detalle.strip()]
+        # Solo el detalle (el catálogo le quita las medidas) y el valor unitario.
+        usos = [
+            UsoProducto(texto=i.detalle, valor=i.valor_unitario) for i in datos.items if i.detalle.strip()
+        ]
         self.catalogo.registrar_usos(usos, claves_previas=claves_previas, cuando=ahora)
 
     def _vincular_lectura(self, cot: Cotizacion) -> None:

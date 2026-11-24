@@ -52,3 +52,12 @@ def exportar_csv(srv: Servicio) -> Response:
         media_type="text/csv; charset=utf-8",
         headers=_adjunto(f"cotizaciones_{srv.empresa}_{hoy_colombia().isoformat()}.csv"),
     )
+
+
+@router.get("/export_items.csv")
+def exportar_csv_items(srv: Servicio) -> Response:
+    return Response(
+        srv.csv_items().encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers=_adjunto(f"items_{srv.empresa}_{hoy_colombia().isoformat()}.csv"),
+    )

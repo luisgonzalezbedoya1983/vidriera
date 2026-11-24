@@ -13,7 +13,10 @@ from app.modules.configuracion.schemas import ConfiguracionNegocio
 from app.modules.cotizaciones.schemas import CotizacionSalida
 from app.shared.fechas import sumar_dias_habiles
 
-ESQUEMA_DOCUMENTO = 2  # 2: logo y firma por referencia (sha256) a empresa_archivos
+# 2: logo y firma por referencia (sha256) a empresa_archivos.
+# 3 (0.5.0): ítems con cantidad entera, valor unitario y subtotal (PDF de 4 columnas) y filas antes del TOTAL.
+# Los documentos 1 y 2 guardados no se tocan: el navegador los dibuja con las plantillas de 3 columnas.
+ESQUEMA_DOCUMENTO = 3
 
 
 class ArchivoReferenciable(Protocol):

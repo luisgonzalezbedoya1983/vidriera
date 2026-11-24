@@ -652,7 +652,7 @@ def test_cotizacion_desde_lectura_queda_vinculada(cliente: TestClient) -> None:
     )  # leer no toca el catálogo
     datos = {
         "cliente": "X",
-        "items": [{"detalle": i["detalle"], "valor": i["valor"]} for i in items],
+        "items": [{"detalle": i["detalle"], "valor_unitario": i["valor"]} for i in items],
         "lectura_id": lectura["id"],
     }
     cot = cliente.post("/api/cotizaciones", json=datos)

@@ -27,6 +27,7 @@ CASOS: list[tuple[str, str, Any, set[str]]] = [
     ("PUT", "/api/config", "CONFIG", {"admin", "superadmin"}),
     ("GET", "/api/export.json", None, {"admin", "superadmin"}),
     ("GET", "/api/export.csv", None, {"admin", "superadmin"}),
+    ("GET", "/api/export_items.csv", None, {"admin", "superadmin"}),
     ("GET", "/api/usuarios", None, {"admin", "superadmin"}),
     (
         "POST",

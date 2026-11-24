@@ -1,28 +1,40 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import Field, computed_field, field_validator, model_validator
 
 from app.modules.configuracion.schemas import CLAVES_TEXTOS, PlantillaPdf
-from app.modules.cotizaciones.calculos import total_mostrado, total_principal
-from app.shared.esquemas import EsquemaEntrada, EsquemaSalida, Pesos
+from app.modules.cotizaciones.calculos import subtotal, total_mostrado, total_principal
+from app.shared.dinero import MAXIMO_PESOS, formatear_pesos
+from app.shared.esquemas import Cantidad, EsquemaEntrada, EsquemaSalida, Pesos
 
 MAX_ITEMS = 100
+MAX_DETALLE = 6000
 MAX_TOTALES_EXTRA = 6
 MAX_TEXTO_PERSONALIZADO = 300
 
 
 class ItemEntrada(EsquemaEntrada):
-    detalle: str = Field(default="", max_length=2000)
-    cantidad: str = Field(default="", max_length=3000)
-    valor: Pesos | None = None
+    """El subtotal lo calcula siempre el servidor: no se acepta del cliente."""
+
+    # 6000: cabe lo que antes eran detalle (2000) + medidas (3000), que la migración 0006 unió.
+    detalle: str = Field(default="", max_length=MAX_DETALLE)
+    cantidad: Cantidad = 1
+    valor_unitario: Pesos | None = None
+
+    @model_validator(mode="after")
+    def _subtotal_maximo(self) -> ItemEntrada:
+        if (subtotal(self.cantidad, self.valor_unitario) or 0) > MAXIMO_PESOS:
+            raise ValueError(f"El subtotal de un ítem no puede pasar de {formatear_pesos(MAXIMO_PESOS)}.")
+        return self
 
 
 class TotalExtraEntrada(EsquemaEntrada):
     etiqueta: str = Field(min_length=1, max_length=120)
     valor: Pesos
+    antes_del_total: Annotated[bool, Field(strict=True)] = False
 
     @field_validator("etiqueta")
     @classmethod
@@ -64,7 +76,7 @@ class CotizacionEntrada(EsquemaEntrada):
 
     @model_validator(mode="after")
     def _algun_total(self) -> CotizacionEntrada:
-        if not self.mostrar_total and not self.totales_extra:
+        if not self.mostrar_total and all(t.antes_del_total for t in self.totales_extra):
             raise ValueError("Si oculta la fila TOTAL, agregue al menos un total alternativo.")
         return self
 
@@ -75,13 +87,19 @@ class CotizacionActualizacion(CotizacionEntrada):
 
 class ItemSalida(EsquemaSalida):
     detalle: str
-    cantidad: str
-    valor: int | None
+    cantidad: int
+    valor_unitario: int | None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def subtotal(self) -> int | None:
+        return subtotal(self.cantidad, self.valor_unitario)
 
 
 class TotalExtraSalida(EsquemaSalida):
     etiqueta: str
     valor: int
+    antes_del_total: bool
 
 
 class CotizacionSalida(EsquemaSalida):

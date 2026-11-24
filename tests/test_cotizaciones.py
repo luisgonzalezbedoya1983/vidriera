@@ -74,9 +74,19 @@ def test_ocultar_total_exige_alternativo(cliente: TestClient) -> None:
 def test_validaciones_estrictas(cliente: TestClient) -> None:
     casos = [
         cotizacion_cafelia(cliente="x" * 151),
-        cotizacion_cafelia(items=[{"detalle": "a", "cantidad": "", "valor": 12.5}]),
-        cotizacion_cafelia(items=[{"detalle": "a", "cantidad": "", "valor": "1000"}]),
-        cotizacion_cafelia(items=[{"detalle": "a", "cantidad": "", "valor": -1}]),
+        *[
+            cotizacion_cafelia(items=[{"detalle": "a", "cantidad": malo, "valor_unitario": 1}])
+            for malo in (1.5, 1.0, "2", "", True, False, 0, -1, None, 100_001, 10**30)
+        ],
+        *[
+            cotizacion_cafelia(items=[{"detalle": "a", "cantidad": 1, "valor_unitario": malo}])
+            for malo in (12.5, "1000", -1, True, 10**12, 10**30)
+        ],
+        cotizacion_cafelia(items=[{"detalle": "a", "cantidad": 2, "valor_unitario": 999_999_999_999}]),
+        cotizacion_cafelia(items=[{"detalle": "a", "cantidad": 1, "valor_unitario": 5, "subtotal": 5}]),
+        cotizacion_cafelia(items=[{"detalle": "a", "cantidad": 1, "valor": 5}]),
+        cotizacion_cafelia(items=[{"detalle": "x" * 6001}]),
+        cotizacion_cafelia(totales_extra=[{"etiqueta": "IVA", "valor": 1, "antes_del_total": 1}]),
         cotizacion_cafelia(items=[{"detalle": "a"}] * 101),
         cotizacion_cafelia(campo_raro=1),
         cotizacion_cafelia(textos={"no_existe": "x"}),
@@ -116,3 +126,51 @@ def test_textos_personalizados_y_plantilla(cliente: TestClient) -> None:
     assert c["textos"] == {"senor": "SEÑORES:"}
     assert c["plantilla_pdf"] == "profesional"
     assert c["dias_validez"] == 8
+
+
+def test_subtotales_los_calcula_el_servidor(cliente: TestClient) -> None:
+    items = [
+        {"detalle": "Ventana 1.20x1.50", "cantidad": 3, "valor_unitario": 123_456_789},
+        {"detalle": "Sin valor todavía", "cantidad": 2},
+        {"detalle": "Por defecto una", "valor_unitario": 0},
+    ]
+    c = cliente.post("/api/cotizaciones", json=cotizacion_cafelia(items=items)).json()
+    assert [(i["cantidad"], i["valor_unitario"], i["subtotal"]) for i in c["items"]] == [
+        (3, 123_456_789, 370_370_367),
+        (2, None, None),
+        (1, 0, 0),
+    ]
+    assert c["total"] == 370_370_367
+    leida = cliente.get(f"/api/cotizaciones/{c['id']}").json()
+    assert leida["items"] == c["items"]
+    doc = cliente.post(f"/api/cotizaciones/{c['id']}/versiones").json()["snapshot"]["documento"]
+    assert doc["esquema"] == 3
+    assert doc["items"][0]["subtotal"] == 370_370_367
+    assert doc["textos"]["col_unitario"] == "Valor unitario"
+
+
+def test_detalle_largo_y_total_maximo(cliente: TestClient) -> None:
+    items = [{"detalle": "x" * 5990, "cantidad": 1, "valor_unitario": 999_999_999_999}] * 30
+    c = cliente.post("/api/cotizaciones", json=cotizacion_cafelia(items=items)).json()
+    assert c["total"] == 30 * 999_999_999_999
+    assert cliente.post(f"/api/cotizaciones/{c['id']}/versiones").json()["total"] == c["total"]
+
+
+def test_filas_antes_del_total(cliente: TestClient) -> None:
+    filas = [
+        {"etiqueta": "SUBTOTAL", "valor": 100, "antes_del_total": True},
+        {"etiqueta": "IVA 19%", "valor": 19, "antes_del_total": True},
+        {"etiqueta": "TOTAL CON ESPEJO", "valor": 150},
+    ]
+    datos = cotizacion_cafelia(total_manual=119, totales_extra=filas)
+    c = cliente.post("/api/cotizaciones", json=datos).json()
+    assert [t["antes_del_total"] for t in c["totales_extra"]] == [True, True, False]
+    assert c["total"] == c["total_mostrado"] == 119
+    assert cliente.get("/api/cotizaciones").json()["items"][0]["total_mostrado"] == 119
+    doc = cliente.post(f"/api/cotizaciones/{c['id']}/versiones").json()["snapshot"]["documento"]
+    assert doc["totales_extra"] == c["totales_extra"]
+    # sin la fila TOTAL, la lista muestra el primer alternativo de verdad (no el SUBTOTAL)
+    oculto = cliente.post("/api/cotizaciones", json={**datos, "mostrar_total": False}).json()
+    assert oculto["total_mostrado"] == 150
+    r = cliente.post("/api/cotizaciones", json={**datos, "mostrar_total": False, "totales_extra": filas[:2]})
+    assert r.status_code == 422
