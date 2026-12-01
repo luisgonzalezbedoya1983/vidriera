@@ -144,9 +144,10 @@ def test_clasica_identica_al_prototipo(cliente: TestClient, tmp_path: Path) -> N
 
 
 # sha256 de los flujos que produce el código de la 0.4.0 (commit cfb5ad9) con tests/datos/documento_v2.json
+# y la firma genérica de app/modules/empresas/semillas/firma.png
 HUELLAS_V2 = {
-    "clasica": "db3983df2da7992e1e127f517e533986d9cf7f095644150650e0236f8f20aef5",
-    "profesional": "bd9b3f7414b8281be81f1ab38b2d1c94f911a11913c89fcc31e95728ec5e2c69",
+    "clasica": "9983949c80301cdcdae411ece0f1248818668ccd06ef20772619823c4dbe74e0",
+    "profesional": "2194a64089087d689e3bf3761254e05c46596c54f67ced81366f98ceb92e59a6",
 }
 
 

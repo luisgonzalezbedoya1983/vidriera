@@ -2,7 +2,7 @@
 
     python -m app.cli crear-empresa --nombre "Pruebas Luis" --slug pruebas
     python -m app.cli crear-usuario --empresa pruebas --usuario luis --nombre "Luis" --rol superadmin
-    python -m app.cli restablecer-password --usuario mauricio
+    python -m app.cli restablecer-password --usuario carolina
     python -m app.cli listar
 
 Usa DATABASE_URL (en Fly: /data/cotizaciones.db) y aplica las migraciones pendientes antes de empezar.

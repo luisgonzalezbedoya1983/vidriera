@@ -7,6 +7,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Seguridad y privacidad
+
+- Datos personales de ejemplo reemplazados por ficticios antes de publicar el código: la firma escaneada
+  (semilla y prototipo) pasa a una firma genérica y el nombre y celular del representante pasan a
+  "CAROLINA RIOS" / 3000000000. Producción no cambia: sus datos ya están en la base de datos.
+
 ## [0.5.0] - 2026-11-24
 
 ### Corregido

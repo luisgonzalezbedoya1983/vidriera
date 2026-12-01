@@ -61,7 +61,7 @@ CONFIG_0002 = {
         "telefono": "320",
         "correo": "a@b.co",
     },
-    "textos": {"nombre": "MAURICIO GONZALEZ", "telefono": "3207380648"},
+    "textos": {"nombre": "CAROLINA RIOS", "telefono": "3000000000"},
     "plantillas_condiciones": [{"nombre": "Propia", "texto": "*x", "dias_validez": 5}],
 }
 
@@ -144,7 +144,7 @@ def test_migracion_0003_con_datos(tmp_path: Path) -> None:
             c.execute(text("SELECT valor FROM configuracion WHERE empresa_id = 1")).scalar_one()
         )
         assert "negocio" not in valor
-        assert valor["textos"]["nombre"] == "MAURICIO GONZALEZ"
+        assert valor["textos"]["nombre"] == "CAROLINA RIOS"
         assert valor["plantilla_pdf"] == "profesional"
         tipos = sorted(
             r[0]
@@ -170,8 +170,8 @@ def test_migracion_0003_con_datos(tmp_path: Path) -> None:
 
     app = create_app(crear_settings(tmp_path, database_url=f"sqlite:///{tmp_path / 'prod.db'}"))
     with TestClient(app):
-        crear_usuario(app, "mauricio")
-        web = entrar(app, "mauricio")
+        crear_usuario(app, "carolina")
+        web = entrar(app, "carolina")
         lista = web.get("/api/cotizaciones").json()
         assert lista["total"] == 2  # la eliminada sigue eliminada
         assert web.get("/api/cotizaciones/1").json()["totales_extra"] == [
@@ -199,7 +199,7 @@ def test_migracion_0003_sin_configuracion_guardada_usa_la_de_aluvidrios(tmp_path
             c.execute(text("SELECT valor FROM configuracion WHERE empresa_id = 1")).scalar_one()
         )
     assert valor["ciudad"] == "Pereira"
-    assert valor["textos"]["telefono"] == "3207380648"
+    assert valor["textos"]["telefono"] == "3000000000"
     assert [p["nombre"] for p in valor["plantillas_condiciones"]] == ["Estándar 15 días", "Rápida 8 días"]
     engine.dispose()
 
@@ -410,8 +410,8 @@ def test_migracion_0006_con_datos(tmp_path: Path) -> None:
 
     app = create_app(crear_settings(tmp_path, database_url=f"sqlite:///{tmp_path / 'prod.db'}"))
     with TestClient(app):
-        crear_usuario(app, "mauricio")
-        web = entrar(app, "mauricio")
+        crear_usuario(app, "carolina")
+        web = entrar(app, "carolina")
         for n in (1, 2, 3):
             c1 = web.get(f"/api/cotizaciones/{n}").json()
             suma, manual = antes[n]

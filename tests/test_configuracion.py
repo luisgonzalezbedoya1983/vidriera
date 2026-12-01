@@ -9,8 +9,8 @@ def test_valores_por_defecto(cliente: TestClient) -> None:
     assert cfg["intro"] == "A Continuación, el detallado del servicio solicitado:"
     assert cfg["condiciones"].count("\n") == 3
     assert cfg["textos"]["cargo"] == "REPRESENTANTE LEGAL"
-    assert cfg["textos"]["nombre"] == "MAURICIO GONZALEZ"
-    assert cfg["textos"]["telefono"] == "3207380648"
+    assert cfg["textos"]["nombre"] == "CAROLINA RIOS"
+    assert cfg["textos"]["telefono"] == "3000000000"
     assert cfg["firma"] is True
     assert cfg["plantilla_pdf"] == "clasica"
     nombres = [p["nombre"] for p in cfg["plantillas_condiciones"]]
