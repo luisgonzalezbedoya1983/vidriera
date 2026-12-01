@@ -16,11 +16,11 @@ from tests.conftest import ADMIN, PASSWORD, crear_empresa, crear_settings, crear
 
 
 def test_login_correcto(app: FastAPI, anonimo: TestClient) -> None:
-    crear_usuario(app, "mauricio")
-    r = anonimo.post("/api/login", json={"usuario": "  MAURICIO ", "password": PASSWORD})
+    crear_usuario(app, "carolina")
+    r = anonimo.post("/api/login", json={"usuario": "  CAROLINA ", "password": PASSWORD})
     assert r.status_code == 200
     datos = r.json()
-    assert datos["usuario"]["usuario"] == "mauricio"
+    assert datos["usuario"]["usuario"] == "carolina"
     assert datos["usuario"]["rol"] == "admin"
     assert datos["empresa"] == {"id": 1, "nombre": "Aluvidrios del Eje", "slug": "aluvidrios"}
     assert datos["debe_cambiar_password"] is False
@@ -29,17 +29,17 @@ def test_login_correcto(app: FastAPI, anonimo: TestClient) -> None:
     assert "samesite=lax" in cookie
     assert "max-age=2592000" in cookie  # 30 días
     sesion = anonimo.get("/api/sesion").json()
-    assert sesion["usuario"]["usuario"] == "mauricio"
+    assert sesion["usuario"]["usuario"] == "carolina"
     assert sesion["empresa"]["nombre"] == "Aluvidrios del Eje"
 
 
 @pytest.mark.parametrize(
-    ("usuario", "password"), [("mauricio", "mala-clave-123"), ("no-existe", PASSWORD), ("mauricio", "")]
+    ("usuario", "password"), [("carolina", "mala-clave-123"), ("no-existe", PASSWORD), ("carolina", "")]
 )
 def test_login_incorrecto_no_revela_si_el_usuario_existe(
     app: FastAPI, anonimo: TestClient, usuario: str, password: str
 ) -> None:
-    crear_usuario(app, "mauricio")
+    crear_usuario(app, "carolina")
     r = anonimo.post("/api/login", json={"usuario": usuario, "password": password})
     if password == "":
         assert r.status_code == 422
@@ -69,18 +69,18 @@ def test_usuario_inexistente_tambien_verifica_un_hash(
 def test_cookie_secure_en_produccion(tmp_path: Path) -> None:
     app = create_app(crear_settings(tmp_path, cookie_secure=True))
     with TestClient(app, base_url="https://testserver") as c:
-        crear_usuario(app, "mauricio")
-        r = c.post("/api/login", json={"usuario": "mauricio", "password": PASSWORD})
+        crear_usuario(app, "carolina")
+        r = c.post("/api/login", json={"usuario": "carolina", "password": PASSWORD})
         assert "secure" in r.headers["set-cookie"].lower()
         assert "strict-transport-security" in r.headers
 
 
 def test_limite_de_intentos_por_ip(app: FastAPI, anonimo: TestClient) -> None:
-    crear_usuario(app, "mauricio")
+    crear_usuario(app, "carolina")
     for i in range(5):
         r = anonimo.post("/api/login", json={"usuario": f"otro{i}", "password": "mala-clave-123"})
         assert r.status_code == 401
-    r = anonimo.post("/api/login", json={"usuario": "mauricio", "password": PASSWORD})
+    r = anonimo.post("/api/login", json={"usuario": "carolina", "password": PASSWORD})
     assert r.status_code == 429
     assert int(r.headers["retry-after"]) > 0
     assert "Demasiados intentos" in r.json()["error"]["mensaje"]
@@ -90,18 +90,18 @@ def test_limite_de_intentos_por_usuario(tmp_path: Path) -> None:
     """10 intentos cada 15 minutos por nombre de usuario, aunque vengan de IP distintas."""
     app = create_app(crear_settings(tmp_path, trust_fly_client_ip=True))
     with TestClient(app) as c:
-        crear_usuario(app, "mauricio")
+        crear_usuario(app, "carolina")
         for i in range(10):
             ip = {"Fly-Client-IP": f"10.0.0.{i}"}
             assert (
                 c.post(
-                    "/api/login", json={"usuario": "mauricio", "password": "x" * 12}, headers=ip
+                    "/api/login", json={"usuario": "carolina", "password": "x" * 12}, headers=ip
                 ).status_code
                 == 401
             )
         r = c.post(
             "/api/login",
-            json={"usuario": "mauricio", "password": PASSWORD},
+            json={"usuario": "carolina", "password": PASSWORD},
             headers={"Fly-Client-IP": "10.9.9.9"},
         )
         assert r.status_code == 429
@@ -149,14 +149,14 @@ def _superadmin(app: FastAPI) -> tuple[str, str]:
 
 # ------------------------------------------------------------------ invalidación de sesiones
 def test_cambiar_password_cierra_las_otras_sesiones(app: FastAPI, anonimo: TestClient) -> None:
-    crear_usuario(app, "mauricio")
-    celular, computador = entrar(app, "mauricio"), entrar(app, "mauricio")
+    crear_usuario(app, "carolina")
+    celular, computador = entrar(app, "carolina"), entrar(app, "carolina")
     r = celular.post("/api/cuenta/password", json={"actual": PASSWORD, "nueva": "una-clave-nueva-456"})
     assert r.status_code == 200
     assert celular.get("/api/sesion").status_code == 200  # recibió cookie nueva
     assert computador.get("/api/sesion").status_code == 401
-    assert anonimo.post("/api/login", json={"usuario": "mauricio", "password": PASSWORD}).status_code == 401
-    entrar(app, "mauricio", "una-clave-nueva-456")
+    assert anonimo.post("/api/login", json={"usuario": "carolina", "password": PASSWORD}).status_code == 401
+    entrar(app, "carolina", "una-clave-nueva-456")
 
 
 def test_restablecer_y_desactivar_cierran_sesiones(app: FastAPI, cliente: TestClient) -> None:
@@ -210,16 +210,16 @@ def test_cambio_de_password_obligatorio(app: FastAPI, anonimo: TestClient) -> No
     [
         ("mala-actual-123", "mi-clave-segura-1", "actual no es correcta"),
         (PASSWORD, "corta", "al menos 10"),
-        (PASSWORD, "MAURICIO", "al menos 10"),
-        (PASSWORD, "mauricio-1", None),
+        (PASSWORD, "CAROLINA", "al menos 10"),
+        (PASSWORD, "carolina-1", None),
         (PASSWORD, PASSWORD, "distinta de la actual"),
     ],
 )
 def test_reglas_de_la_password_nueva(
     app: FastAPI, anonimo: TestClient, actual: str, nueva: str, mensaje: str | None
 ) -> None:
-    crear_usuario(app, "mauricio")
-    c = entrar(app, "mauricio")
+    crear_usuario(app, "carolina")
+    c = entrar(app, "carolina")
     r = c.post("/api/cuenta/password", json={"actual": actual, "nueva": nueva})
     if mensaje is None:
         assert r.status_code == 200
@@ -229,9 +229,9 @@ def test_reglas_de_la_password_nueva(
 
 
 def test_password_igual_al_usuario(app: FastAPI, anonimo: TestClient) -> None:
-    crear_usuario(app, "mauricio1234")
-    c = entrar(app, "mauricio1234")
-    r = c.post("/api/cuenta/password", json={"actual": PASSWORD, "nueva": "MAURICIO1234"})
+    crear_usuario(app, "carolina1234")
+    c = entrar(app, "carolina1234")
+    r = c.post("/api/cuenta/password", json={"actual": PASSWORD, "nueva": "CAROLINA1234"})
     assert r.status_code == 422
     assert "nombre de usuario" in r.json()["error"]["mensaje"]
 

@@ -90,6 +90,6 @@ crear-usuario: .env ## make crear-usuario empresa=pruebas usuario=luis nombre="L
 		(echo 'Use: make crear-usuario empresa=slug usuario=... nombre="..." rol=admin|vendedor|superadmin' && exit 1)
 	$(PY) -m app.cli crear-usuario --empresa "$(empresa)" --usuario "$(usuario)" --nombre "$(nombre)" --rol "$(rol)"
 
-restablecer-password: .env ## make restablecer-password usuario=mauricio
+restablecer-password: .env ## make restablecer-password usuario=carolina
 	@test -n "$(usuario)" || (echo 'Use: make restablecer-password usuario=...' && exit 1)
 	$(PY) -m app.cli restablecer-password --usuario "$(usuario)"

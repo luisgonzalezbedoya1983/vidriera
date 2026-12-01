@@ -51,9 +51,9 @@ CONFIG_ALUVIDRIOS: dict[str, Any] = {
     "dias_validez": 15,
     "textos": {
         "cargo": "REPRESENTANTE LEGAL",
-        "nombre": "MAURICIO GONZALEZ",
+        "nombre": "CAROLINA RIOS",
         "tel": "TEL:",
-        "telefono": "3207380648",
+        "telefono": "3000000000",
     },
     "plantillas_condiciones": [
         {

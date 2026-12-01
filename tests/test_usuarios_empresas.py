@@ -118,7 +118,7 @@ def test_superadmin_crea_empresa_con_primer_admin(app: FastAPI, anonimo: TestCli
     assert cfg["textos"]["nombre"] == ""
     assert cfg["firma"] is False
     assert cfg["negocio"]["nombre"] == "Vidrios Andinos"
-    assert "MAURICIO" not in str(cfg)
+    assert "CAROLINA" not in str(cfg)
     assert "Pereira" not in str(cfg)
     assert jefa.get("/api/catalogo", params={"limit": 200}).json()["total"] == 0
     assert jefa.post("/api/cotizaciones", json=cotizacion_cafelia()).json()["numero"] == 1
@@ -203,13 +203,13 @@ def test_cli_completa(tmp_path: Path) -> None:
         "--empresa",
         "aluvidrios",
         "--usuario",
-        "mauricio",
+        "carolina",
         "--nombre",
-        "Mauricio",
+        "Carolina",
         "--rol",
         "admin",
         "--password-stdin",
-        entrada="clave-de-mauricio-1\n",
+        entrada="clave-de-carolina-1\n",
     )
     assert codigo == 0, texto
     assert "temporal" not in texto
@@ -238,9 +238,9 @@ def test_cli_completa(tmp_path: Path) -> None:
     codigo, texto = cli("listar")
     assert "Aluvidrios del Eje" in texto
     assert "luis · Luis · superadmin, activo, debe cambiar contraseña" in texto
-    assert "mauricio · Mauricio · admin, activo" in texto
+    assert "carolina · Carolina · admin, activo" in texto
 
-    codigo, texto = cli("restablecer-password", "--usuario", "mauricio")
+    codigo, texto = cli("restablecer-password", "--usuario", "carolina")
     assert codigo == 0
     nueva = texto.split("una sola vez): ")[1].strip()
     assert cli("restablecer-password", "--usuario", "nadie")[0] == 1
@@ -251,7 +251,7 @@ def test_cli_completa(tmp_path: Path) -> None:
     app = create_app(settings)
     with TestClient(app):
         assert entrar(app, "luis", temporal).get("/api/sesion").json()["usuario"]["rol"] == "superadmin"
-        assert entrar(app, "mauricio", nueva).get("/api/sesion").json()["debe_cambiar_password"] is True
+        assert entrar(app, "carolina", nueva).get("/api/sesion").json()["debe_cambiar_password"] is True
 
 
 def test_password_de_fixture(app: FastAPI, anonimo: TestClient) -> None:

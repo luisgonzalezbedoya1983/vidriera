@@ -71,9 +71,9 @@ La primera vez (o con una base nueva) cree una empresa y sus usuarios con la CLI
 ```bash
 make crear-empresa nombre="Pruebas Luis" slug=pruebas
 make crear-usuario empresa=pruebas usuario=luis nombre="Luis" rol=superadmin
-make crear-usuario empresa=aluvidrios usuario=mauricio nombre="Mauricio González" rol=admin
+make crear-usuario empresa=aluvidrios usuario=carolina nombre="Carolina Ríos" rol=admin
 make listar
-make restablecer-password usuario=mauricio
+make restablecer-password usuario=carolina
 ```
 
 Cada `crear-usuario` imprime **una sola vez** una contraseña temporal; al entrar, la app pide cambiarla
@@ -160,7 +160,7 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
    ```bash
    fly ssh console
    # dentro de la máquina (los nombres con espacios van entre comillas):
-   python -m app.cli crear-usuario --empresa aluvidrios --usuario mauricio --nombre "Mauricio González" --rol admin
+   python -m app.cli crear-usuario --empresa aluvidrios --usuario carolina --nombre "Carolina Ríos" --rol admin
    python -m app.cli listar
    exit
    ```
@@ -200,7 +200,7 @@ Requisitos: cuenta en Fly.io y `flyctl` instalado (`brew install flyctl`), sesi�
 
    - **Contraseñas:** cada usuario la cambia en Ajustes → Mi cuenta. Un administrador restablece las de
      su empresa en Ajustes → Usuarios. Si nadie puede entrar:
-     `fly ssh console -C "python -m app.cli restablecer-password --usuario mauricio"` (sin espacios en los
+     `fly ssh console -C "python -m app.cli restablecer-password --usuario carolina"` (sin espacios en los
      argumentos, así funciona con `-C`; si un valor lleva espacios, use `fly ssh console` y escriba el comando dentro).
      Cambiar o restablecer una contraseña cierra las sesiones abiertas de ese usuario.
 
@@ -276,7 +276,7 @@ fly logs --no-tail   # debe decir "Running upgrade 0002 -> 0003" y "Aplicación 
 fly ssh console
 python -m app.cli crear-empresa --nombre "Pruebas Luis" --slug pruebas
 python -m app.cli crear-usuario --empresa pruebas --usuario luis --nombre "Luis González" --rol superadmin
-python -m app.cli crear-usuario --empresa aluvidrios --usuario mauricio --nombre "Mauricio González" --rol admin
+python -m app.cli crear-usuario --empresa aluvidrios --usuario carolina --nombre "Carolina Ríos" --rol admin
 python -m app.cli listar
 exit
 
